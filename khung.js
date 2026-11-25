@@ -173,7 +173,7 @@
     {href:"ke-hoach.html?v=khtl", t:"Kế hoạch tương lai", i:"back", on:isKhtl},
     {href:"theo-doi.html", t:"Quản lý đơn", i:"order", also:["don-hang.html","chung-tu.html","vuong-mac.html"]},
     {href:"nvl.html", t:"Quản lý NVL", i:"nvl", also:["dat-mua.html"]},
-    {href:"bao-cao.html", t:"Báo cáo", i:"rep", also:["kpi.html"], subLinks:[["bao-cao.html","Báo cáo cuối ngày"],["kpi.html","Phân tích SKU / Xưởng / Nhân viên"]]},
+    {href:"bao-cao.html", t:"Báo cáo", i:"rep", also:["kpi.html"], subLinks:[["bao-cao.html","Báo cáo cuối ngày"],["kpi.html","Báo cáo & giám sát (SX · KH · NVL)"]]},   // CR06
     {href:"danh-muc.html", t:"Cài đặt", i:"gear", also:["thong-tin.html","tai-khoan.html","sao-luu.html","nhat-ky.html","Tech-Pack-Hang-Hoa.html"], subLinks:[["danh-muc.html","Danh mục mã & phân công"],["thong-tin.html","Xưởng & kho"],["tai-khoan.html","Tài khoản"],["sao-luu.html","Sao lưu & khôi phục"],["nhat-ky.html","Nhật ký"],["Tech-Pack-Hang-Hoa.html","Tech Pack hàng hóa"],["danh-muc.html#nguong","Ngưỡng cảnh báo"]]}
   ];
   var MENU_TT54 = [

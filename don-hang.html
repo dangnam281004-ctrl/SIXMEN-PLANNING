@@ -129,7 +129,7 @@ function render(){
   ms.filter(x=>stage==="run"&&!o.arrived&&!((o.calls||{})[x.date]||{}).done&&(!nt||x.date!==nt.date)).forEach(   /* UX-2: đã chốt giao nhận thì không hiện mốc gọi cũ */x=>nexts.push({date:x.date,label:x.label}));
   if(stage==="run"&&o.dueDate&&(!nt||nt.date!==o.dueDate)) nexts.push({date:o.dueDate,label:"Nhận hàng · nhập số về theo màu × size"});
   $("#main").innerHTML=`
-    <div class="head"><h1>${esc(Don.label(o,m))}</h1><span class="pill ${Don.PHASE_PILL[ph]}" title="Trạng thái thực hiện">${Don.PHASE[ph]}</span>${(ph==="dang-sx"||ph==="giao-mot-phan"||ph==="giao-du")&&st.text!==Don.PHASE[ph]?`<span class="pill ${st.cls}">${esc(st.text)}</span>`:""}
+    <div class="head"><h1>${esc(Don.label(o,m))}</h1><span class="pill ${Don.PHASE_PILL[ph]}" title="Trạng thái thực hiện">${Don.phaseText(o)}</span>${(ph==="dang-sx"||ph==="giao-mot-phan"||ph==="giao-du")&&st.text!==Don.phaseText(o)?`<span class="pill ${st.cls}">${esc(st.text)}</span>`:""}
       ${C&&!o.arrived&&!o.doneAt?`<span class="pill ${NV.STATE_PILL[C.state]}" title="Trạng thái đáp ứng NVL">NVL: ${NV.STATE[C.state]}</span>`:""}${C&&!o.arrived&&!o.doneAt&&C.risk&&C.risk.length?`<span class="pill ${C.risk.some(x=>x.lv==="crit")?"p-bad":"p-warn"}" title="${esc(C.risk.map(x=>x.t).join("\n"))}">Nguy cơ trễ</span>`:""}${lock}${can?"":`<span class="pill p-mute">Chỉ xem · ${esc(Khung.userName(m.owner))} phụ trách</span>`}<div class="acts">${acts.join("")}</div></div>
     ${(()=>{ const sp=Don.steps(o,S); if(!sp) return "";   /* UX-1: tiến trình 8 bước (chỉ hiển thị, lấy từ các mốc đã lưu) */
       return `<div class="panel" id="steps" style="padding:12px 14px;display:grid;gap:8px"><div class="steps">${sp.list.map(z=>`<div class="st ${z.cls}">${esc(z.t)}</div>`).join("")}</div>
@@ -328,7 +328,7 @@ function timelineTab(o){
 function alertBox(o,S,m){
   if(!Don.issues||!o.closed||o.cancelled||o.doneAt) return "";
   const I=Don.issues(o,S,m.key), ph=Don.phase(o), C={r:"var(--crit)",o:"var(--warn)",g:"var(--muted)"};
-  return `<div class="panel" id="canh-bao"><div class="ph"><h2>Cảnh báo của đơn</h2><span class="muted small">độc lập với trạng thái · trạng thái chính: <b>${esc(Don.PHASE[ph])}</b></span></div>
+  return `<div class="panel" id="canh-bao"><div class="ph"><h2>Cảnh báo của đơn</h2><span class="muted small">độc lập với trạng thái · trạng thái chính: <b>${esc(Don.phaseText(o))}</b></span></div>
     ${I.length?I.map(i=>`<div class="rl" data-ik="${i.k}" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px"><span><b style="color:${C[i.tone]||"inherit"}">${esc(i.t)}</b><div class="small muted">${esc(i.cause||"")}</div></span><span class="small" style="text-align:right">${i.due!=null?"hạn "+esc(Don.dueTxt(i.due)):""}${i.who?`<div class="muted">${esc(Khung.userName(i.who))}</div>`:""}</span></div>`).join("")
       :`<div class="rl small" style="color:var(--ok)">✓ Không có cảnh báo nào.</div>`}</div>`;
 }

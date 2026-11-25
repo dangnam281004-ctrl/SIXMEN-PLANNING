@@ -23,6 +23,8 @@
 .cfg input{width:48px}
 tr.row{cursor:pointer} tr.row:hover td{background:var(--hover)}
 .code{font-weight:700} .sub{font-size:11.5px;color:var(--muted)}
+/* CR04 P1-04: thêm 2 cột nhưng vẫn vừa màn 1366–1440 (mã đơn xuống dòng, nút hành động xuống dòng) */
+#list td:first-child{max-width:150px} #list td,#list th{padding-left:8px;padding-right:8px} #list td .btn{white-space:normal;max-width:132px;text-align:center}
 .prog{display:inline-block;width:64px;height:6px;border-radius:99px;background:var(--line);vertical-align:middle;overflow:hidden;margin-right:6px}
 .prog i{display:block;height:100%;background:var(--ok)}
 .nx.due{color:var(--crit);font-weight:600}
@@ -70,8 +72,9 @@ function render(){
     "cho-nvl":x=>open(x)&&x.nv&&x.nv.state!=="du"&&x.nv.state!=="khong-can",
     "ban-giao":x=>Don.BGP.includes(x.ph),   // V5.3: đã chốt chưa bàn giao · chờ tiếp nhận · bị trả lại
     "cho-qlvh":x=>x.ph==="cho-po"||x.ph==="cho-qlvh",   // V3: đã chốt, chờ nhập mã PO / chờ QLVH duyệt
-    "san-sang":x=>(x.ph==="da-chot"||x.ph==="cho-trien-khai"||(x.o.flow===3&&x.ph==="dang-sx"&&!x.o.startedAt&&!(x.o.type&&x.o.ackAt)))&&x.nv&&(x.nv.state==="du"||x.nv.state==="khong-can"),
-    "dang-sx":x=>x.ph==="dang-sx"||x.ph==="giao-mot-phan",
+    /* CR04 P1-02: Sẵn sàng = đủ NVL, chưa gửi xưởng; Đang sản xuất = đã gửi xưởng / đang giao (2 ô không còn đếm trùng 1 đơn) */
+    "san-sang":x=>(x.ph==="da-chot"||x.ph==="cho-trien-khai"||Don.waitSend(x.o))&&x.nv&&(x.nv.state==="du"||x.nv.state==="khong-can"),
+    "dang-sx":x=>Don.running(x.o),
     "sap-giao":x=>open(x)&&x.o.dueDate&&Don.diff(t,x.o.dueDate)<=3,
     "chung-tu":x=>(x.ph==="giao-mot-phan"||x.ph==="giao-du")&&!x.o.doneAt&&SoLuong.validReceipts(x.o).length>0,
     "hoan-tat":x=>x.ph==="hoan-tat", "nhap":x=>x.ph==="nhap", "huy":x=>x.ph==="huy", "all":()=>true};
@@ -81,8 +84,8 @@ function render(){
     {k:"ban-giao", v:by("ban-giao").length, l:"Chờ bàn giao / tiếp nhận", d:"đã chốt, chưa được người thực thi tiếp nhận", c:by("ban-giao").length?"var(--warn)":"var(--ink)"},
     {k:"cho-qlvh", v:by("cho-qlvh").length, l:"Chờ PO / QLVH duyệt", d:"đã chốt, chưa xác nhận QLVH đã duyệt", c:by("cho-qlvh").length?"var(--warn)":"var(--ink)"},
     {k:"cho-nvl", v:by("cho-nvl").length, l:"Chờ NVL", d:"đã chốt, NVL chưa đủ", c:by("cho-nvl").length?"var(--crit)":"var(--ok)"},
-    {k:"san-sang", v:by("san-sang").length, l:"Sẵn sàng triển khai", d:"đủ NVL · chờ gửi / chờ xưởng bắt đầu", c:"var(--info,#1f5fae)"},
-    {k:"dang-sx", v:run.length, l:"Đang sản xuất", d:`${fmt(run.reduce((a,x)=>a+Don.orderQty(x.o,S),0))} áo · ${calls} cuộc gọi cần làm`},
+    {k:"san-sang", v:by("san-sang").length, l:"Sẵn sàng · chờ gửi xưởng", d:"đủ NVL, đã duyệt / đã chốt · chưa gửi xưởng", c:"var(--info,#1f5fae)"},
+    {k:"dang-sx", v:run.length, l:"Đang sản xuất", d:`đã gửi xưởng · ${fmt(run.reduce((a,x)=>a+Don.orderQty(x.o,S),0))} sản phẩm · ${calls} cuộc gọi cần làm`},
     {k:"sap-giao", v:by("sap-giao").length, l:"Sắp giao / Trễ hạn", d:late?`${late} đơn trễ hẹn`:"hẹn giao ≤ 3 ngày", c:late?"var(--crit)":by("sap-giao").length?"var(--warn)":"var(--ink)"},
     {k:"chung-tu", v:by("chung-tu").length, l:"Chờ chứng từ / bàn giao", d:"xưởng đã giao, hồ sơ chưa xong", c:by("chung-tu").length?"var(--warn)":"var(--ink)"},
     {k:"hoan-tat", v:by("hoan-tat").length, l:"Hoàn tất Planning", d:"đã bàn giao hồ sơ", c:"var(--ok)"}
@@ -108,20 +111,24 @@ function render(){
   const list=Don.prioSort(base.filter(x=>!catF||x.cat.k===catF).slice(),S);
   const TONE={"p-mute":"g","p-info":"b","p-warn":"o","p-run":"b","p-ok":"k","p-bad":"r"};
   /* UX-1: cột Tiến trình (8 bước) + Hành động luôn hiện, gọn để không phải cuộn ngang ở màn 1366–1440px. Số liệu / trạng thái giữ nguyên */
-  $("#list").innerHTML=list.length?`<table class="t" style="table-layout:auto"><thead><tr><th>Mã đơn</th><th>Tiến trình</th><th>Trạng thái chính</th><th>Vấn đề / cảnh báo</th><th class="r">Đã giao / đặt</th><th>Hẹn giao</th><th>Việc tiếp theo</th><th class="r">Hành động</th></tr></thead><tbody>
+  /* CR04 P1-04 (quản lý duyệt 25/11/2026): tách cột Sản phẩm · loại hình · xưởng · số lượng và Người thực thi; tiến trình gộp dưới trạng thái để vẫn vừa màn 1366 */
+  const KT=o=>o.type==="theu"?"Thêu thành phẩm":o.type==="phoi"?"Áo phôi":o.type?Don.typeLabel(o):Don.XUONG[o.xuong].type==="GC"?"Gia công":Don.XUONG[o.xuong].type==="FOB"?"FOB":"—";
+  $("#list").innerHTML=list.length?`<table class="t" style="table-layout:auto"><thead><tr><th>Mã đơn</th><th>Sản phẩm · loại hình · xưởng</th><th>Người thực thi</th><th>Trạng thái chính · tiến trình</th><th>Vấn đề / cảnh báo</th><th class="r">Đã giao / đặt</th><th>Hẹn giao</th><th>Việc tiếp theo</th><th class="r">Hành động</th></tr></thead><tbody>
     ${list.map(({m,o,ph,nv,cat,iss})=>{ const r=SoLuong.receiptInfo(o,S.perRoll||65), st=Don.statusOf(o,S), nt=Don.nextTask(o,S,m.key), href=`don-hang.html?id=${encodeURIComponent(o.id)}`, sp=Don.steps(o,S), act=Don.stepAction(o,m.key,S), can=Khung.canEdit(m.key);
       const worst=nv&&nv.rows?nv.rows.filter(z=>z.status!=="du").sort((a,b)=>(b.short||b.gap||0)-(a.short||a.gap||0))[0]:null;
       const eta=nv&&nv.rows?nv.rows.flatMap(z=>z.eta||[]).filter(Boolean).sort().pop():null;
       const nvTxt=nv&&!o.doneAt&&!o.arrived&&nv.state!=="khong-can"?`<div class="sub"><span class="pill ${NV.STATE_PILL[nv.state]}" style="font-size:10.5px">NVL: ${NV.STATE[nv.state]}</span>${worst?` ${esc(worst.it.name)}${worst.short||worst.gap?" thiếu "+NV.fmt(worst.short||worst.gap):""}${eta?" · về "+dm(eta):""}`:""}${nv.risk&&nv.risk.length?` <span style="color:${nv.risk.some(z=>z.lv==="crit")?"var(--crit)":"var(--warn)"}" title="${esc(nv.risk.map(z=>z.t).join("\n"))}">⚠ nguy cơ trễ</span>`:""}</div>`:"";
       const ds=Don.docState(o);
       const bgOk=(ph==="chua-bg"||ph==="tra-lai")&&can, sk=m.key+"|"+o.id;
-      return `<tr class="row" data-href="${href}"><td>${bgOk?`<input type="checkbox" data-bgsel="${esc(sk)}"${BSEL.has(sk)?" checked":""} aria-label="Chọn để bàn giao" style="margin-right:6px">`:""}<a class="code" href="${href}">${esc(Don.label(o,m))}</a><div class="sub">${esc(m.name)} · ${esc(Don.xOf(o).name)} · ${esc(Khung.userName(m.owner))}</div>${Don.poTxt(o)?`<div class="sub">${esc(Don.poTxt(o))}${o.qlvh?" ✓ QLVH đã duyệt":""}</div>`:""}</td>
-        <td style="min-width:120px">${sp?`<span class="dots" title="${esc(sp.list.map(z=>(z.cls.startsWith("d")?"✓ ":z.cls.startsWith("c")?"▶ ":"· ")+z.t).join("\n"))}">${sp.list.map(z=>`<i class="${z.cls}"></i>`).join("")}</span><div class="sub">${sp.cur?esc(sp.cur.t):"Hoàn tất"}</div>`:`<span class="muted small">—</span>`}</td>
-        <td><span class="ux-b ${TONE[Don.PHASE_PILL[ph]]||"g"}" data-main="${ph}">${Don.PHASE[ph]}</span>${(ph==="dang-sx"||ph==="giao-mot-phan")&&st.text!==Don.PHASE[ph]?`<div class="sub">${esc(st.text)}</div>`:""}${ds.receipts&&!o.doneAt?`<div class="sub">${esc(ds.label)}</div>`:""}${nvTxt}</td>
+      return `<tr class="row" data-href="${href}"><td>${bgOk?`<input type="checkbox" data-bgsel="${esc(sk)}"${BSEL.has(sk)?" checked":""} aria-label="Chọn để bàn giao" style="margin-right:6px">`:""}<a class="code" href="${href}" style="word-break:break-all">${esc(Don.label(o,m))}</a>${Don.poTxt(o)?`<div class="sub" title="${esc(Don.poTxt(o))}">${Don.poFull(o)?"đủ 2 mã PO":"1/2 mã PO"}${o.qlvh?" · ✓ QLVH đã duyệt":""}</div>`:""}</td>
+        <td data-sp><b>${esc(m.name)}</b><div class="sub" data-kt>${esc(KT(o))} · ${esc(Don.xOf(o).name)} · ${fmt(r.total)} ${esc(Khung.unitOf(m.key))}</div></td>
+        <td data-ex>${o.exec?esc(Don.execTxt(o)):`<span class="muted">Chưa bàn giao</span>`}<div class="sub">phụ trách mã: ${esc(Khung.userName(m.owner))}</div></td>
+        <td><span class="ux-b ${TONE[Don.PHASE_PILL[ph]]||"g"}" data-main="${ph}">${esc(Don.phaseText(o))}</span>${(ph==="dang-sx"||ph==="giao-mot-phan")&&st.text!==Don.phaseText(o)?`<div class="sub">${esc(st.text)}</div>`:""}${ds.receipts&&!o.doneAt?`<div class="sub">${esc(ds.label)}</div>`:""}${nvTxt}
+          ${sp?`<div style="margin-top:4px"><span class="dots" title="${esc(sp.list.map(z=>(z.cls.startsWith("d")?"✓ ":z.cls.startsWith("c")?"▶ ":"· ")+z.t).join("\n"))}">${sp.list.map(z=>`<i class="${z.cls}"></i>`).join("")}</span> <span class="sub">${sp.cur?esc(sp.cur.t):"Hoàn tất"}</span></div>`:""}</td>
         <td style="max-width:220px"><span class="chips5">${(iss||[]).length?iss.map(i=>`<span class="ic ${i.tone}" data-ik="${i.k}" title="${esc(i.cause||"")}">${esc(i.t)}</span>`).join(""):`<span class="sub">—</span>`}</span></td>
         <td class="r num" style="white-space:nowrap"><b>${fmt(r.got)}</b> / ${fmt(r.total)}<div><span class="prog" style="margin:3px 0 0"><i style="width:${r.total?Math.min(100,Math.round(r.got/r.total*100)):0}%"></i></span></div></td>
         <td style="white-space:nowrap">${dm(o.dueDate)}</td>
-        <td class="nx${nt&&nt.due?" due":""}" style="max-width:240px">${nt?esc(nt.label):"—"}</td>
+        <td class="nx${nt&&nt.due?" due":""}" style="max-width:170px">${nt?esc(nt.label):"—"}</td>
         <td class="r"><a class="btn${act.main&&can?" primary":" ghost"}" href="${can?act.href:href}">${esc(can?act.label:"Xem")}</a></td></tr>`; }).join("")}
     </tbody></table>`:`<div class="empty">Không có đơn nào ở mục này.</div>`;
   lastList=list; renderBg(list);

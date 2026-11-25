@@ -108,6 +108,12 @@
     if (o.startedAt || o.flow !== 2) return "dang-sx";
     return o.sentAt ? "cho-trien-khai" : "da-chot";
   }
+  /* CR04 P1-02/03 (quản lý duyệt 25/11/2026): đơn V3 đã QLVH duyệt nhưng CHƯA gửi xưởng không gọi là "Đang sản xuất".
+     Chỉ đổi chữ hiển thị và cách đếm ô; mã trạng thái (phase) giữ nguyên để không đổi dữ liệu / lọc cũ */
+  var waitSend = function(o){ return !!o && !!o.closed && !o.cancelled && o.flow === 3 && !!o.qlvh && !o.sentAt && !o.arrived && !SoLuong.validReceipts(o).length; };
+  var phaseText = function(o){ var ph = phase(o); return ph === "dang-sx" && waitSend(o) ? "Đã duyệt · chờ gửi xưởng" : PHASE[ph]; };
+  /* Ô "Đang sản xuất" (Quản lý đơn, Tổng quan): đã gửi xưởng / đang giao, chưa chốt giao nhận */
+  var running = function(o){ var ph = phase(o); return (ph === "dang-sx" && !waitSend(o)) || ph === "giao-mot-phan"; };
   /* V3: đơn cần xác nhận QLVH / đã được xác nhận (đơn trước V3 coi như không cần) */
   /* V5.3: trạng thái bàn giao của đơn đã chốt: chua-bg (chưa bàn giao) · cho-nhan (chờ tiếp nhận) · tra-lai (bị trả lại) · nhan (đã tiếp nhận).
      Đơn chốt trước V5 không có người thực thi mà đã có PO / tiến độ: không xếp vào "chưa bàn giao" */
@@ -470,6 +476,45 @@
   subs.push(badges);
 
   /* ===== Nhật ký (server ghi): đổi đường dẫn kỹ thuật thành tên dễ hiểu ===== */
+  /* ===== CR07 / CR06 (quản lý duyệt 25/11/2026): hàm dùng chung để Tổng quan / Báo cáo đếm CÙNG quy tắc với trang nguồn =====
+     khtlState: giống khtlRd của Kế hoạch (CR03): đủ điều kiện = có số lượng, có xưởng (trừ thêu / phôi), gia công đủ NVL (Đủ tồn chưa giữ / Đủ NVL).
+     Thêm 2 nhóm của dòng phụ thẻ "KHTL chưa đủ điều kiện": a = gia công thiếu NVL chưa có đơn mua nào; b = có đơn mua Nháp / Chưa bàn giao / Bị trả lại */
+  function khtlState(mk, o, S, N){
+    var k = o.type || o.kind || ((XUONG[o.xuong] || {}).type === "GC" ? "gc" : (XUONG[o.xuong] || {}).type === "FOB" ? "fob" : ""), miss = [];
+    var q = (o.lines || []).reduce(function(a, l){ return a + SoLuong.lineSizes(l, SoLuong.rollOf(S, mk)).reduce(function(p, x){ return p + x; }, 0); }, 0);
+    var st = k === "gc" && window.NV ? NV.planState(N, S, mk, o) : "khong-nvl";
+    if (!q) miss.push("Chưa có số lượng");
+    if (["theu", "phoi"].indexOf(k) < 0 && !o.xuong) miss.push("Chưa chọn xưởng");
+    if (k === "gc" && ["du-chua-giu", "da-giu"].indexOf(st) < 0) miss.push("NVL: " + ((window.NV && NV.PLAN_STATE[st]) || st));
+    var L = ((N && N.buyLists) || []).filter(function(B){ return B.status !== "huy" && (B.lines || []).some(function(l){ return (l.src || []).some(function(s){ return s.id === o.id; }); }); });
+    var ready = !o.closed && !o.cancelled && !miss.length;
+    return {kind:k, qty:q, st:st, miss:miss, ready:ready, lists:L,
+      a:!ready && k === "gc" && miss.some(function(z){ return /^NVL/.test(z); }) && !L.length,
+      b:!ready && L.some(function(B){ return ["nhap", "chua-bg", "tra-lai"].indexOf(buyBg(B)) >= 0; })};
+  }
+  /* Trạng thái đơn mua NVL (mỗi đơn đúng 1), giống ô trạng thái tab Đang mua (nvl-trang stOf + dsSt) */
+  var BUY_STAGE = {nhap:"Nháp", "chua-bg":"Chờ bàn giao", "cho-nhan":"Chờ tiếp nhận", "tra-lai":"Bị trả lại", "cho-po":"Chờ PO", "cho-qlvh":"Chờ QLVH", "cho-ncc":"Chờ gửi NCC", "dang-giao":"Đang giao", "cho-kn":"Chờ kiểm nhận", "cho-hs":"Chờ hồ sơ", xong:"Hoàn tất", huy:"Đã huỷ"};
+  function buyStage(B){
+    if (B.status === "huy") return "huy"; if (B.doneAt) return "xong";
+    if (B.status === "nhap"){ var bs = buyBg(B); if (bs !== "nhan") return bs; return !B.po ? "cho-po" : !B.qlvh ? "cho-qlvh" : "cho-ncc"; }
+    if (window.NV && NV.LIST_OPEN.indexOf(B.status) >= 0) return (B.lines || []).some(function(l){ return NV.linePend(l) > 1e-9; }) ? "cho-kn" : "dang-giao";
+    if (B.status === "da-nhan") return B.giao ? "cho-hs" : "xong";
+    return "dang-giao";
+  }
+  /* Lịch hàng về (CR07 P1-15): thành phẩm (đơn đã chốt, chưa chốt giao nhận, có ngày hẹn hiện hành) + NVL (đơn mua đang giao, dòng còn về).
+     Nhóm: qua (quá hạn, chưa giao đủ) · hom-nay · mai · tuan (2–7 ngày). Nhân viên: chỉ đơn / đơn mua giao cho mình */
+  function arrivals(S, N, mine){
+    S = S || readS(); var t = today(), out = [], me = ME();
+    var grp = function(d){ return d < t ? "qua" : d === t ? "hom-nay" : d === addDays(t, 1) ? "mai" : d <= addDays(t, 7) ? "tuan" : null; };
+    all(S).forEach(function(x){ var o = x.o; if (!o.closed || o.cancelled || o.arrived || isPlan(o) || !o.dueDate) return; if (mine && execOf(o) !== me) return;
+      var g = grp(o.dueDate); if (!g) return; var r = SoLuong.receiptInfo(o, S.perRoll || 65);
+      out.push({kind:"tp", g:g, date:o.dueDate, oid:o.id, text:label(o, x.m) + " · " + xOf(o).name, qty:r.total, got:r.got || 0, unit:Khung.unitOf ? Khung.unitOf(x.m.key) : "áo", href:"don-hang.html?id=" + encodeURIComponent(o.id)}); });
+    ((N && N.buyLists) || []).forEach(function(B){ if (!window.NV || NV.LIST_OPEN.indexOf(B.status) < 0) return; if (mine && !(B.giao && B.giao.user === me)) return;
+      var by = {}; (B.lines || []).forEach(function(l){ var left = NV.lineLeft(l); if (left <= 1e-9) return; var d = l.eta || B.eta; if (!d) return; (by[d] = by[d] || []).push({l:l, left:left}); });
+      Object.keys(by).forEach(function(d){ var g = grp(d); if (!g) return; var u = (by[d][0].l.unit || "");
+        out.push({kind:"nvl", g:g, date:d, ds:B.id, text:(B.no || "") + " · " + (B.title || "") + (B.ncc ? " · " + B.ncc : ""), left:by[d].reduce(function(a, z){ return a + z.left; }, 0), unit:u, href:"nvl.html?tab=dang-mua#ds-" + encodeURIComponent(B.id)}); }); });
+    return out.sort(function(a, b){ return a.date.localeCompare(b.date); });
+  }
   /* QĐ-1 (25/11/2026): ngày hẹn gốc dùng đánh giá đúng hạn (null = đơn cũ chưa có, không tự tạo) */
   var dueFirstOf = function(o){ return (o && o.dueFirst && o.dueFirst.date) || null; };
   var FIELD = {dueDate:"Ngày xưởng hẹn giao", dueFirst:"Ngày hẹn gốc", dueLog:"Lịch sử đổi ngày hẹn", shortClose:"Chốt nhận thiếu", erpCode:"Mã PO ERP", erpAt:"Giờ nhập mã PO", erpBy:"Người nhập mã PO", erpCode2:"Mã PO 2 ERP", erpAt2:"Giờ nhập mã PO 2", erpBy2:"Người nhập mã PO 2", qlvh:"QLVH đã duyệt PO", qlvhLog:"Lịch sử xác nhận QLVH", po:"Mã PO", po2:"Mã PO 2", ctu:"Chứng từ", ctuLog:"Lịch sử chứng từ", dntt:"Giấy đề nghị thanh toán", pgh:"Phiếu giao hàng", vat:"Hoá đơn VAT", list:"Danh sách", ref:"Số / file tham chiếu", doneDate:"Ngày hoàn thành", na:"Không áp dụng", evidence:"Bằng chứng bàn giao", toUser:"Người nhận (tài khoản)", confirmAt:"Giờ xác nhận", confirmBy:"Người xác nhận", state:"Trạng thái bàn giao", handoverLog:"Lịch sử bàn giao", ackAt:"Xưởng xác nhận nhận đơn", ackBy:"Người ghi xưởng xác nhận", ackNote:"Ghi chú xưởng xác nhận", closed:"Chốt đơn", closedBy:"Người chốt", sentAt:"Gửi xưởng", sentBy:"Người gửi xưởng", sendOverride:"Ngoại lệ gửi thiếu NVL", startedAt:"Xưởng bắt đầu", startedBy:"Người xác nhận bắt đầu", nvlNeedDate:"Ngày cần NVL", flow:"Quy trình", alloc:"Sổ phân bổ NVL", issues:"Phiếu xuất NVL", qty:"Số lượng", eta:"Ngày về", etaLog:"Lịch sử ngày về", docs:"Chứng từ", docsLog:"Lịch sử chứng từ", bao_xuong:"Báo xưởng xuất HĐ", hd_xuong:"HĐ xưởng → VIKING", nhan_hd:"Nhận HĐ từ xưởng", bao_kt:"Báo kế toán xuất HĐ", hd_viking:"HĐ VIKING → HKD", handover:"Bàn giao hồ sơ", doneAt:"Hoàn tất Planning", doneBy:"Người hoàn tất", sixmen:"Đối chiếu tồn SIXMEN", nvlOut:"Xuất NVL", ship:"Phiếu xuất NVL", shipDate:"Ngày xuất NVL", shipBy:"Người xuất NVL", noDeduct:"Chưa trừ kho",
@@ -616,6 +661,6 @@
   }
   window.Don = {uxCat:uxCat, UXCAT:UXCAT, mState:mState, DSTATE:DSTATE, BSTATE:BSTATE, schedText:schedText, buyLate:buyLate, buyFullAt:buyFullAt, buyHsLate:buyHsLate, buyBatches:buyBatches, buyBatchState:buyBatchState, buyDocsMissing:buyDocsMissing, batchDoc:batchDoc, BDOC_T:BDOC_T, rptState:rptState, KEY:KEY, op:op, steps:steps, taskView:taskView, stepAction:stepAction, updDays:updDays, updDue:updDue, updNext:updNext, THU:THU, needQlvh:needQlvh, qlvhOk:qlvhOk, PO_T:PO_T, po1:po1, po2:po2, poFull:poFull, poOld:poOld, poUnk:poUnk, poTxt:poTxt, sendOk:sendOk, progress:progress, CTU:CTU, CT_ST:CT_ST, ctuState:ctuState, handState:handState, HAND:HAND, docsComplete:docsComplete, SZ_LABEL:SZ_LABEL, COLOR_NAME:COLOR_NAME, XUONG:XUONG, GAPX:GAPX, n:n, fmt:fmt, today:today, dm:dm, thu:thu, hm:hm, diff:diff, addDays:addDays,
     readS:readS, info:info, heroes:heroes, mutate:mutate, onChange:function(f){ subs.push(f); }, cfgOf:cfgOf, milestones:milestones, modelOf:modelOf, xOf:xOf, typeLabel:typeLabel,
-    dueFirstOf:dueFirstOf, execOf:execOf, isMyExec:isMyExec, execReady:execReady, bgState:bgState, buyBg:buyBg, buyReady:buyReady, BGP:BGP, ma:ma, label:label, guiHref:guiHref, guiFrame:guiFrame,canAct:canAct, execTxt:execTxt, whoDid:whoDid, openIssues:openIssues, op:op,
+    dueFirstOf:dueFirstOf, waitSend:waitSend, phaseText:phaseText, running:running, khtlState:khtlState, buyStage:buyStage, BUY_STAGE:BUY_STAGE, arrivals:arrivals, execOf:execOf, isMyExec:isMyExec, execReady:execReady, bgState:bgState, buyBg:buyBg, buyReady:buyReady, BGP:BGP, ma:ma, label:label, guiHref:guiHref, guiFrame:guiFrame,canAct:canAct, execTxt:execTxt, whoDid:whoDid, openIssues:openIssues, op:op,
     orderQty:orderQty, stage:stage, isPlan:isPlan, statusOf:statusOf, phase:phase, DOCS:DOCS, docState:docState, docDone:docDone, canFinish:canFinish, closeKind:closeKind, waitClose:waitClose, PHASE:PHASE, PHASE_PILL:PHASE_PILL, nvlOf:nvlOf, startOf:startOf, nextTask:nextTask, all:all, shortOf:shortOf, tasks:tasks, week:week, badges:badges, logLabel:logLabel, logVal:logVal, fetchLog:fetchLog, KEYNAME:KEYNAME};
 })();

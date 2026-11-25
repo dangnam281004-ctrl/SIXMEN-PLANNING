@@ -1143,6 +1143,7 @@ function khtlRd(x){ const o=x.o, k=kindOf(o), q=qtyIn(x.m,o), miss=[];
   if(k==="gc"&&!["du-chua-giu","da-giu"].includes(x.st)) miss.push("NVL: "+(NV.PLAN_STATE[x.st]||x.st));
   x.miss=miss; x.ready=!o.closed&&!o.cancelled&&!miss.length; return x; }
 let KF="all";   // bộ lọc thẻ Kế hoạch tương lai
+{ const kf0=new URLSearchParams(location.search).get("kf"); if(["toi","giao","not","ready","nvla","nvl"].includes(kf0)) KF=kf0; }   // CR07: mở đúng lọc từ ô Tổng quan
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-kf]"); if(!b) return; KF=b.dataset.kf; renderKhtl(); });
 function khtlNextCode(){ let mx=0; Object.values(S.models).forEach(p=>(p.orders||[]).forEach(o=>{ const v=o.khtl&&/^KHTL-(\d+)$/.exec(o.khtl.code||""); if(v) mx=Math.max(mx,+v[1]); })); return "KHTL-"+String(mx+1).padStart(4,"0"); }
 /* Ảnh chụp lúc lập: Còn phải đặt chính thức theo màu / size (null = cần đối chiếu) + phiên bản bảng Cần đặt + số dự kiến */
@@ -1389,8 +1390,11 @@ function renderKhtl(){
   /* CR03 Giai đoạn B (mockup màn 3): bảng 6 cột vừa 1440px · lọc Đang chờ tôi / Đã giao nhân viên / Chưa đủ / Đủ · chi tiết (thẻ cũ) mở dưới dòng */
   live.forEach(x=>{ x.ws=khtlWho(x); });
   const nR=live.filter(x=>x.ready).length, F=[["all","Tất cả",live.length],["toi","Đang chờ tôi",live.filter(x=>x.ws.toi).length],["giao","Đã giao nhân viên",live.filter(x=>x.ws.giao).length],["not","Chưa đủ ĐK",live.length-nR],["ready","Đủ ĐK chờ chốt",nR]];
+  /* CR07 (25/11/2026): lọc mở từ ô Tổng quan (không thêm chip thường trực): nvla = gia công thiếu NVL chưa có đơn mua · nvl = gia công đang thiếu / chờ NVL */
+  const XF={nvla:["Thiếu NVL · chưa có đơn mua",x=>!x.ready&&IS_GC(x.o)&&x.miss.some(z=>/^NVL/.test(z))&&!khtlBuy(x.o).length], nvl:["Gia công thiếu / chờ NVL",x=>IS_GC(x.o)&&["thieu-chua-mua","dang-mua","ve-mot-phan"].includes(x.st)]};
+  if(XF[KF]) F.push([KF,XF[KF][0],live.filter(XF[KF][1]).length]);
   if(KF!=="all"&&!F.find(f=>f[0]===KF)) KF="all";
-  const shown=live.filter(x=>KF==="all"||(KF==="toi"?x.ws.toi:KF==="giao"?x.ws.giao:(KF==="ready")===x.ready));
+  const shown=live.filter(x=>KF==="all"||(XF[KF]?XF[KF][1](x):KF==="toi"?x.ws.toi:KF==="giao"?x.ws.giao:(KF==="ready")===x.ready));
   { let fb=$("#khtlFilter"); if(!fb){ fb=document.createElement("div"); fb.id="khtlFilter"; box.before(fb); }
     const toi=live.filter(x=>x.ws.toi), gv=live.filter(x=>x.ws.giao), grp=(L,k)=>{ const c={}; L.forEach(x=>{ c[x.ws[k]]=(c[x.ws[k]]||0)+1; }); return Object.entries(c).map(([t,v])=>`${v} ${esc(t)}`).join(" · ")||"không có"; };
     fb.innerHTML=`<div class="ux-bar" style="margin-bottom:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center"><div class="ux-chips">${F.map(([k,t,c])=>`<button type="button" class="ux-chip${k==="ready"||k==="toi"?" t-o":""}${KF===k?" on":""}" data-kf="${k}">${t} <span class="n">${c}</span></button>`).join("")}</div>

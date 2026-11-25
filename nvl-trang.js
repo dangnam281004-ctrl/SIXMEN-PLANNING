@@ -218,10 +218,10 @@ function uxBySp(H,h){
       const meta=m.shared?`${its.length} NVL · vải, nhãn sườn… dùng cho mọi mã (mỗi dòng 1 lần)`:[`${its.length} NVL riêng của mã`, vaiN?`dùng ${vaiN} màu vải chung`:""].filter(Boolean).join(" · ");
       const rt=[cnt("chua")?`<span class="ux-b g">${cnt("chua")} chưa khai báo</span>`:"", cnt("chk")?`<span class="ux-b o">${cnt("chk")} cần kiểm tra</span>`:"", cnt("giu")?`<span class="ux-b b">${cnt("giu")} đang giữ</span>`:""].join(" ");
       const grpN={vai:"Vải",bo:"Bo",pl:"Phụ liệu"};
-      const body=open?`<div class="b"><div class="scroll"><table class="t" style="min-width:860px"><thead><tr><th>Nhóm</th><th>NVL</th><th>Màu</th><th class="r">Tồn</th><th class="r">Đang giữ cho đơn</th><th class="r">Khả dụng</th><th>Tình trạng</th><th></th></tr></thead><tbody>
+      const body=open?`<div class="b"><div class="scroll"><table class="t" style="min-width:860px"><thead><tr><th>Nhóm</th><th>NVL</th><th>Màu</th><th class="r">Tồn</th><th class="r">Đang giữ cho đơn</th><th class="r">Khả dụng</th><th class="r" title="Đặt NCC chưa kiểm nhận đạt · không cộng vào khả dụng">Đang về</th><th>Kế hoạch / đơn liên quan</th><th>Tình trạng</th><th></th></tr></thead><tbody>
         ${rows.map(({it,s})=>{ const g=groupOf(it), stTxt=!s.decl?`<span class="muted">—</span>`:byCay(it)?`${fmt(it.stockCay)} cây${blank(it.stock)?"":` <span class="muted small">· ${fmt(it.stock)} kg</span>`}`:`${fmt(it.stock)} ${esc(unitOf(it))}`;
           return `<tr data-id="${it.id}" class="${s.err.length?"ux-row-r":s.bad?"ux-row-o":""}"><td>${grpN[g]||g}</td><td><b>${esc(it.name)}</b></td><td>${it.color==="*"?"Mọi màu":esc(colorLabel(it.color))}</td>
-            <td class="r num">${stTxt}</td>${h.holdTd(it)}${h.freeTd(it)}<td>${itBadges(s)}</td><td style="white-space:nowrap">${h.adjBtn(it)}</td></tr>${adjOpen===it.id?adjForm(it,8):""}`; }).join("")}
+            <td class="r num">${stTxt}</td>${h.holdTd(it)}${h.freeTd(it)}${h.inTd(it)}${h.planTd(it)}<td>${itBadges(s)}</td><td style="white-space:nowrap">${h.adjBtn(it)}</td></tr>${adjOpen===it.id?adjForm(it,10):""}`; }).join("")}
         </tbody></table></div><div class="ux-hint" style="padding:8px 14px">Khai báo, sửa loại / màu / định mức, thêm NVL: chuyển sang <button type="button" class="ux-clear" data-uxmode="nvl">Theo NVL</button>.</div></div>`:"";
       return `<div class="ux-acc${open?" open":""}" data-uxacc="${key}"><button type="button" class="h" data-uxtog="${key}" aria-expanded="${open}"><span class="car">▶</span><span class="nm">${esc(m.name)}</span><span class="meta">${m.code?esc(m.code)+" · ":""}${meta}${filt?` · khớp ${rows.length}`:""}</span><span class="rt">${rt}</span></button>${body}</div>`;
   };
@@ -308,24 +308,35 @@ function render(){
     return `<td class="r num after"><span class="${a<0?"short":n(H.kho[it.id])?"okc":"muted"}">${a<0?"Giữ vượt tồn "+fmt(-a):fmt(a)} ${unitOf(it)}</span></td>`;
   };
   const delTd=it=>`<td style="white-space:nowrap">${adjBtn(it)} <button class="btn ghost" data-del="${it.id}" aria-label="Xoá ${esc(it.name)}">×</button></td>`;
+  /* CR05 P1-05 (quản lý duyệt 25/11/2026): Đang về (đặt NCC chưa kiểm nhận đạt, KHÔNG cộng vào khả dụng) + Kế hoạch / đơn liên quan (đang giữ, đã phân bổ, đơn mua đặt cho) */
+  const PLANS=(()=>{ const M={}, add=(id,c,t)=>{ if(!c) return; (M[id]=M[id]||new Map()).set(c,t); }, net={};
+    (N.alloc||[]).forEach(e=>{ const k=e.item+"|"+e.oid; net[k]=net[k]||{e,q:0}; net[k].q+=n(e.qty); });
+    Object.values(net).forEach(x=>{ if(x.q>1e-9) add(x.e.item,x.e.code||x.e.oid,"đang giữ / đã phân bổ"); });
+    Object.values(S.models||{}).forEach(p=>(p.orders||[]).forEach(o=>{ if(o.cancelled||o.arrived||!o.nvlHold) return; ["kho","xuong"].forEach(k=>Object.entries(o.nvlHold[k]||{}).forEach(([id,v])=>{ if(n(v)>1e-9) add(id,(o.khtl&&!o.closed?o.khtl.code:o.code)||o.id,"đang giữ"); })); }));
+    (N.buyLists||[]).forEach(L=>{ if(L.status==="huy"||L.doneAt) return; (L.lines||[]).forEach(l=>(l.src||[]).forEach(s=>add(l.item,s.code||s.id,"đặt mua "+(L.no||"")))); });
+    return M; })();
+  const inTd=it=>{ const L=it.off?[]:NV.supplyOf(N,it), q=L.reduce((a,x)=>a+n(x.left),0), eta=L.map(x=>x.p.eta).filter(Boolean).sort()[0];
+    return `<td class="r num" data-incoming="${it.id}">${q>1e-9?`${fmt(q)} ${unitOf(it)}<div class="muted small">${esc(L.map(x=>x.p.code).filter(Boolean).slice(0,2).join(", "))}${eta?` · về ${dmy(eta)}`:""}</div>`:`<span class="muted">—</span>`}</td>`; };
+  const planTd=it=>{ const P=[...((PLANS[it.id]||new Map()).entries())];
+    return `<td class="small" data-plans="${it.id}">${P.length?P.slice(0,3).map(([c,t])=>`<span class="ux-b g" title="${esc(t)}">${esc(c)}</span>`).join(" ")+(P.length>3?` <span class="muted">+${P.length-3}</span>`:""):`<span class="muted">—</span>`}</td>`; };
   const COLS={
-    vai:{head:["Loại vải","Màu","Dùng cho mẫu","Tên","Tồn (kg)","Tồn (cây)","Định mức (kg / 1 cây vải)","Đang giữ cho đơn","Khả dụng",""],
+    vai:{head:["Loại vải","Màu","Dùng cho mẫu","Tên","Tồn (kg)","Tồn (cây)","Định mức (kg / 1 cây vải)","Đang giữ cho đơn","Khả dụng","Đang về","Kế hoạch / đơn liên quan",""],
       row:(it,g)=>`<td>${kindSel(it,g)}</td><td>${colorSel(it,false)}</td><td>${modelSel(it)}</td><td>${nameCell(it)}</td><td class="r">${stockIn(it)}</td>
         <td class="r"><span class="num">${sv(it.stockCay)}</span></td>
-        <td>${perIn(it)} <span class="muted small">kg / cây</span></td>${holdTd(it)}${freeTd(it)}${delTd(it)}`},
-    bo:{head:["Loại","Dùng cho mẫu","Dùng cho màu","Tên","Tồn","Đơn vị","Định mức (1 áo)","Đang giữ cho đơn","Khả dụng",""],
-      row:(it,g)=>`<td>${kindSel(it,g)}</td><td>${modelSel(it)}</td><td>${colorSel(it)}</td><td>${nameCell(it)}</td><td class="r">${stockIn(it)}</td><td>${unitIn(it)}</td><td>${perIn(it)} <span class="muted small">${esc(it.unit)} / áo</span></td>${holdTd(it)}${freeTd(it)}${delTd(it)}`},
-    pl:{head:["Loại","Dùng cho mẫu","Tên","Tồn","Đơn vị","Định mức (1 áo)","Đang giữ cho đơn","Khả dụng",""],
-      row:(it,g)=>`<td>${kindSel(it,g)}</td><td>${modelSel(it)}</td><td>${nameCell(it)}</td><td class="r">${stockIn(it)}</td><td>${unitIn(it)}</td><td>${perIn(it)} <span class="muted small">${esc(it.unit)} / áo</span></td>${holdTd(it)}${freeTd(it)}${delTd(it)}`}
+        <td>${perIn(it)} <span class="muted small">kg / cây</span></td>${holdTd(it)}${freeTd(it)}${inTd(it)}${planTd(it)}${delTd(it)}`},
+    bo:{head:["Loại","Dùng cho mẫu","Dùng cho màu","Tên","Tồn","Đơn vị","Định mức (1 áo)","Đang giữ cho đơn","Khả dụng","Đang về","Kế hoạch / đơn liên quan",""],
+      row:(it,g)=>`<td>${kindSel(it,g)}</td><td>${modelSel(it)}</td><td>${colorSel(it)}</td><td>${nameCell(it)}</td><td class="r">${stockIn(it)}</td><td>${unitIn(it)}</td><td>${perIn(it)} <span class="muted small">${esc(it.unit)} / áo</span></td>${holdTd(it)}${freeTd(it)}${inTd(it)}${planTd(it)}${delTd(it)}`},
+    pl:{head:["Loại","Dùng cho mẫu","Tên","Tồn","Đơn vị","Định mức (1 áo)","Đang giữ cho đơn","Khả dụng","Đang về","Kế hoạch / đơn liên quan",""],
+      row:(it,g)=>`<td>${kindSel(it,g)}</td><td>${modelSel(it)}</td><td>${nameCell(it)}</td><td class="r">${stockIn(it)}</td><td>${unitIn(it)}</td><td>${perIn(it)} <span class="muted small">${esc(it.unit)} / áo</span></td>${holdTd(it)}${freeTd(it)}${inTd(it)}${planTd(it)}${delTd(it)}`}
   };
-  const rightCols=new Set(["Tồn (kg)","Tồn (cây)","Tồn","Đang giữ cho đơn","Khả dụng"]);
+  const rightCols=new Set(["Tồn (kg)","Tồn (cây)","Tồn","Đang giữ cho đơn","Khả dụng","Đang về"]);
   /* Bo: cùng mẫu / màu có cả dòng "Bo cổ & bo tay" lẫn dòng Bo cổ / Bo tay riêng → đơn sẽ tính cả hai (trùng) */
   const boSep=N.items.filter(it=>!it.off&&(it.type==="Bo cổ"||it.type==="Bo tay")).map(it=>it.name);
   const boDup=MODELS.flatMap(m=>COLORS.map(c=>{ const L=N.items.filter(it=>!it.off&&groupOf(it)==="bo"&&NV.fits(it,m.key,c)); const set=L.some(x=>x.type==="Bo cổ & bo tay"), sep=L.some(x=>x.type==="Bo cổ"||x.type==="Bo tay"); return set&&sep?`${m.name} ${c}`:null; })).filter(Boolean);
   const warnBo=(boSep.length?`<div class="note" style="--nc:var(--crit)">⚠ <b>Còn dòng bo khai riêng</b> (có tồn nên chưa tự đổi): ${esc(boSep.join(", "))}. Bo đặt theo bộ: Kho điều chỉnh tồn về 0 rồi đổi loại thành "Bo cổ &amp; bo tay".</div>`:"")
     +(boDup.length?`<div class="note" style="--nc:var(--crit)">⚠ <b>Bo có thể bị tính 2 lần</b>: ${esc([...new Set(boDup)].slice(0,8).join(", "))}${boDup.length>8?"…":""} vừa có dòng "Bo cổ &amp; bo tay" vừa có dòng Bo cổ / Bo tay riêng. Giữ một cách theo đúng BOM (mã kho), không tự gộp.</div>`:"");
   uxBar(STC);
-  $("#groups").innerHTML=warnBo+(UX.mode==="sp"?uxBySp(H,{holdTd,freeTd,adjBtn}):uxByNvl(H,COLS,rightCols));
+  $("#groups").innerHTML=warnBo+(UX.mode==="sp"?uxBySp(H,{holdTd,freeTd,adjBtn,inTd,planTd}):uxByNvl(H,COLS,rightCols));
 
   renderOrders(W);
 
