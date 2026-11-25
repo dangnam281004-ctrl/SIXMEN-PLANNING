@@ -57,12 +57,14 @@ function marks(o){
 }
 const STEPS=[["chot","qlvh","Chốt → QLVH đã duyệt"],["qlvh","gui","QLVH duyệt → gửi xưởng"],["gui","xn","Gửi xưởng → xưởng xác nhận"],["gui","bd","Gửi xưởng → xưởng bắt đầu"],["bd","giao","Bắt đầu → chốt giao nhận"],["chot","giao","Chốt → chốt giao nhận (cả đơn)"],["giao","xong","Chốt giao nhận → hoàn tất Planning"]];
 function stats(L,S){
-  const t=Don.today(), r={n:L.length, qty:0, dueN:0, onTime:0, late:[], lateNow:0, ordQ:0, shortQ:0, closeN:0, docN:0, docOk:0, done:0, steps:{}};
+  const t=Don.today(), r={n:L.length, qty:0, dueN:0, onTime:0, late:[], lateNow:0, ordQ:0, shortQ:0, closeN:0, docN:0, docOk:0, done:0, steps:{}, curN:0, curOn:0, noFirst:0};
   STEPS.forEach(([a,b])=>r.steps[a+b]=[]);
   L.forEach(({o})=>{
     const q=Don.orderQty(o,S); r.qty+=q; const M=marks(o);
     if(o.arrived){ r.closeN++;
-      if(o.dueDate){ r.dueN++; const d=Don.diff(o.dueDate,o.arrived); if(d<=0) r.onTime++; else r.late.push(d); }
+      /* QĐ-1 (25/11/2026): đúng hạn tính theo HẸN GỐC; đơn cũ không có hẹn gốc không tính (đếm riêng), không tự tạo. Theo hẹn hiện hành chỉ để so sánh */
+      const g=Don.dueFirstOf(o); if(g){ r.dueN++; const d=Don.diff(g,o.arrived); if(d<=0) r.onTime++; else r.late.push(d); } else if(o.dueDate) r.noFirst++;
+      if(o.dueDate){ r.curN++; if(Don.diff(o.dueDate,o.arrived)<=0) r.curOn++; }
       const rc=o.recvClose; if(rc&&rc.total){ r.ordQ+=rc.total; r.shortQ+=rc.short||0; }
       r.docN++; if(Don.docsComplete?Don.docsComplete(o):Don.docState(o).all) r.docOk++; if(o.doneAt) r.done++;
     } else if(o.dueDate&&o.dueDate<t) r.lateNow++;
@@ -82,8 +84,9 @@ function render(){
   $("#cnt").textContent=`${L.length} đơn đã chốt (theo ngày chốt) · ${staff?"chỉ đơn anh/chị thực thi":"theo bộ lọc mã đang chọn"}`;
   const T=stats(L,S);
   $("#tiles").innerHTML=[
-    {l:"Giao đúng hạn", v:pct(T.onTime,T.dueN), d:`${T.onTime}/${T.dueN} đơn đã chốt giao nhận có ngày hẹn`, c:"var(--ok)"},
-    {l:"Trễ trung bình", v:T.late.length?avg(T.late)+" ngày":"—", d:`${T.late.length} đơn giao trễ`},
+    {l:"Giao đúng hạn (hẹn gốc)", v:pct(T.onTime,T.dueN), d:`${T.onTime}/${T.dueN} đơn đã chốt giao nhận có hẹn gốc${T.noFirst?` · ${T.noFirst} đơn cũ chưa có hẹn gốc không tính`:""}`, c:"var(--ok)", k:"ontime"},
+    {l:"Đúng hạn theo hẹn hiện hành", v:pct(T.curOn,T.curN), d:`${T.curOn}/${T.curN} đơn · chỉ để so sánh, không dùng đánh giá`, k:"ontime-cur"},
+    {l:"Trễ trung bình (hẹn gốc)", v:T.late.length?avg(T.late)+" ngày":"—", d:`${T.late.length} đơn giao trễ so với hẹn gốc`},
     {l:"Đang trễ hẹn", v:T.lateNow, d:"chưa chốt giao nhận, đã quá ngày hẹn", c:T.lateNow?"var(--crit)":"var(--ink)"},
     {l:"Áo giao thiếu", v:pct(T.shortQ,T.ordQ), d:`${fmt(T.shortQ)}/${fmt(T.ordQ)} áo (đơn đã chốt giao nhận)`},
     {l:"Hoàn thiện chứng từ", v:pct(T.docOk,T.docN), d:`${T.docOk}/${T.docN} đơn đã chốt giao nhận · hoàn tất ${T.done}`, c:"var(--info,#1f5fae)"},
@@ -96,7 +99,7 @@ function render(){
         <td class="r">${cell(pct(r.onTime,r.dueN),r.dueN)}</td><td class="r">${r.late.length?avg(r.late):"—"}</td><td class="r"${r.lateNow?` style="color:var(--crit);font-weight:700"`:""}>${r.lateNow}</td>
         <td class="r">${cell(pct(r.shortQ,r.ordQ),r.closeN)}</td><td class="r">${cell(pct(r.docOk,r.docN),r.docN)}</td><td class="r">${r.done}</td></tr>`; };
     const rows=Object.keys(G).sort().map(k=>line(k,stats(G[k],S),false)).join("")+(Object.keys(G).length?line("Tổng",T,true):"");
-    return rows?`<table class="t"><thead><tr><th>${label}</th><th class="r">Số đơn</th><th class="r">Bắt đầu → giao (ngày)</th><th class="r">Chốt → giao (ngày)</th><th class="r">Giao đúng hạn</th><th class="r">Trễ TB (ngày)</th><th class="r">Đang trễ</th><th class="r">Áo giao thiếu</th><th class="r">Hoàn thiện chứng từ</th><th class="r">Hoàn tất</th></tr></thead><tbody>${rows}</tbody></table>`:`<div class="empty">Chưa có đơn đã chốt.</div>`; };
+    return rows?`<table class="t"><thead><tr><th>${label}</th><th class="r">Số đơn</th><th class="r">Bắt đầu → giao (ngày)</th><th class="r">Chốt → giao (ngày)</th><th class="r">Giao đúng hạn (hẹn gốc)</th><th class="r">Trễ TB (ngày)</th><th class="r">Đang trễ</th><th class="r">Áo giao thiếu</th><th class="r">Hoàn thiện chứng từ</th><th class="r">Hoàn tất</th></tr></thead><tbody>${rows}</tbody></table>`:`<div class="empty">Chưa có đơn đã chốt.</div>`; };
   $("#byX").innerHTML=table(x=>Don.xOf(x.o).name,"Xưởng");
   $("#byS").innerHTML=table(x=>x.m.name,"SKU (mã)");
   $("#byU").innerHTML=table(x=>Don.execOf(x.o)?Khung.userName(Don.execOf(x.o)):"Chưa bàn giao người thực thi","Nhân viên thực thi");

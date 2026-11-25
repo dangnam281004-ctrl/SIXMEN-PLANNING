@@ -60,14 +60,15 @@ document.addEventListener("click",async e=>{
   else if(t.hasAttribute("data-add")) dlg(`<h2>Thêm tài khoản</h2>
     <label>Tên hiển thị<input class="field" id="dName" placeholder="VD: Lan"></label>
     <label>Tên đăng nhập<input class="field" id="dUn" placeholder="chữ không dấu, VD: lan"></label>
-    <label>Vai trò<select class="field" id="dRole"><option value="staff">Nhân viên</option><option value="kho">Kho</option><option value="admin">Admin</option></select></label>
+    <label>Vai trò<select class="field" id="dRole"><option value="staff">Nhân viên sản xuất</option><option value="admin">Admin (quản trị kỹ thuật)</option></select></label>
+    <span class="muted small">Quản lý sản xuất = nhân viên được giao phụ trách mã (Danh mục mã &amp; phân công). Planning không dùng tài khoản Kho (QĐ-3).</span>
     ${tpBox(false)}
     <label>Mật khẩu ban đầu (ít nhất 6 ký tự)<input class="field" id="dPw" type="password" autocomplete="new-password"></label>
     <div class="err" id="dErr"></div><div class="acts"><button class="btn" data-close>Huỷ</button><button class="btn primary" data-create>Tạo tài khoản</button></div>`);
   else if(t.hasAttribute("data-create")) call({action:"create", name:$("#dName").value, username:$("#dUn").value, role:$("#dRole").value, techpack:$("#dTp").checked, password:$("#dPw").value});
   else if(t.dataset.edit){ const u=users.find(x=>x.id===t.dataset.edit); dlg(`<h2>Sửa tài khoản ${esc(u.username)}</h2>
     <label>Tên hiển thị<input class="field" id="dName" value="${esc(u.name||"")}"></label>
-    <label>Vai trò<select class="field" id="dRole"><option value="staff">Nhân viên</option><option value="kho"${u.role==="kho"?" selected":""}>Kho</option><option value="admin"${u.role==="admin"?" selected":""}>Admin</option></select></label>
+    <label>Vai trò<select class="field" id="dRole"><option value="staff">Nhân viên sản xuất</option>${u.role==="kho"?`<option value="kho" selected>Kho (cũ, không dùng nữa)</option>`:""}<option value="admin"${u.role==="admin"?" selected":""}>Admin (quản trị kỹ thuật)</option></select></label>
     ${tpBox(!!u.techpack)}
     <label>Trạng thái<select class="field" id="dAct"><option value="1">Đang dùng</option><option value="0"${u.active?"":" selected"}>Khoá (không đăng nhập được, dữ liệu và lịch sử giữ nguyên)</option></select></label>
     <div class="err" id="dErr"></div><div class="acts"><button class="btn" data-close>Huỷ</button><button class="btn primary" data-update="${u.id}">Lưu</button></div>`); tpSync(); }

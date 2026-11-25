@@ -2170,7 +2170,7 @@ document.addEventListener("click",async e=>{
     const date=gapDate[key]||today(), [,mo,dd]=date.split("-"), sizes={}, names={};   // ngày đặt anh chọn (mặc định hôm nay)
     COLORS.forEach(c=>{ if(rowSum(g,c)>0){ sizes[c]=g[c].map(n); names[c]=gapName(c); } });
     const hd=H.heroes[S.active]||{}, T=PT.times(hd);
-    plan().gapOrders.unshift({id:"g"+Date.now(), type:key, date, closed:date, closedTs:Date.now(), dueDate:ck.due||addDays(date,L.days), flow:3, closedBy:ME_ID(), createdBy:ME_ID(),   // V3: đơn gấp cũng qua QLVH duyệt
+    plan().gapOrders.unshift({id:"g"+Date.now(), type:key, date, closed:date, closedTs:Date.now(), dueDate:ck.due||addDays(date,L.days), dueFirst:{date:ck.due||addDays(date,L.days), at:Date.now(), by:ME_ID(), src:"chot"}, flow:3, closedBy:ME_ID(), createdBy:ME_ID(),   // V3: đơn gấp cũng qua QLVH duyệt
       code:`${dd}${mo}_${L.code}_${m.code||m.key.toUpperCase()}_${String(++S.seq).padStart(6,"0")}`, erpCode:"", sizes, names, needV:ck.o.needV??null, ...(ack?{needAck:ack}:{}), ...(dAck?{dataAck:dAck}:{}), basis:{ton:(hd.ver||{}).ton||null, need:(hd.ver||{}).need||null, tonAt:T.ton.at, needAt:T.need.at, v:curV(S.active)}});
     plan().grids[key]=blank(); gapOpen=null; delete gapDate[key]; delete (plan().gapDraft||{})[key];
     gridPanel(key); recalc(); saveNow();
@@ -3204,6 +3204,7 @@ function gapFromPlan(o){
   o.lines.forEach(l=>{ const sz=lineSizes(l); if(sz.some(v=>v>0)){ sizes[l.color]=(sizes[l.color]||[0,0,0,0,0]).map((v,i)=>v+sz[i]); names[l.color]=gapName(l.color); } });
   const g={id:o.id, type:k, date:o.date, closed:o.closed, closedTs:o.closedTs, dueDate:o.dueDate||addDays(o.date,L.days), flow:3, closedBy:o.closedBy, createdBy:o.createdBy,
     code:`${dd}${mo}_${L.code}_${m.code||m.key.toUpperCase()}_${String(++S.seq).padStart(6,"0")}`, erpCode:"", sizes, names, needV:o.needV??null, basis:o.basis||null};
+  g.dueFirst=o.dueFirst||{date:g.dueDate, at:Date.now(), by:ME_ID(), src:"chot"};   // QĐ-1: hẹn gốc ghi lúc chốt (đơn thêu / phôi có hạn ngay khi chốt)
   if(o.needAck) g.needAck=o.needAck; if(o.dataAck) g.dataAck=o.dataAck; if(o.nvlChk) g.nvlChk=o.nvlChk; if(o.khtl) g.khtl=o.khtl; if(o.chotOverride) g.chotOverride=o.chotOverride;
   plan().orders=plan().orders.filter(x=>x.id!==o.id); plan().gapOrders.unshift(g); return g;
 }

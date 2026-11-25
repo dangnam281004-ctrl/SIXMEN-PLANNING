@@ -185,6 +185,8 @@
   ];
   /* Người phụ trách mã không phải Admin dùng cùng menu quản lý (quyền theo mã mình phụ trách, server kiểm) */
   var ownsAny = function(){ return !!me && catalog().models.some(function(m){ return m.owner === me.id && m.status !== "stopped"; }); };
+  /* QĐ-3 (25/11/2026): quản lý sản xuất = Admin hoặc nhân viên phụ trách ít nhất 1 mã (giống server IsQlsx). Tài khoản Kho cũ (nếu còn) giữ quyền như trước */
+  var isQlsx = function(){ return !!me && (me.role === "admin" || me.role === "kho" || (me.role === "staff" && catalog().models.some(function(m){ return m.owner === me.id; }))); };
   var roleMenu = function(){ return isAdmin() || (me && me.role === "staff" && ownsAny()) ? MENU_QL54 : (me && me.role === "staff") ? MENU_TT54 : MENU; };
   var FILTER_PAGES = ["tong-quan.html", "check-hero.html", "ke-hoach.html", "theo-doi.html", "don-hang.html", "nvl.html", "danh-muc.html", "nhat-ky.html"];
   var badges = {};
@@ -339,7 +341,7 @@
     isQuan:isQuan, isSomi:isSomi, ownColors:ownColors, sizesOf:sizesOf, colorsOfModel:colorsOfModel, unitOf:unitOf, live:live, POLO_SZ:POLO_SZ, POLO_CL:POLO_CL, COLORS_ALL:COLORS_ALL, COLOR_EXTRA:COLOR_EXTRA,
     NGANH:NGANH, NHOM:NHOM, nganhOf:nganhOf, nhomOf:nhomOf, ready:ready, orderMode:orderMode, aliasOf:aliasOf, colorNames:colorNames, colorName:colorName, nameMap:nameMap,
     VUONG_LOAI:VUONG_LOAI, VUONG_UU:VUONG_UU, VUONG_ST:VUONG_ST, vuongOpen:vOpen, vuongForm:vuongForm, vuongList:vuongList, sections:sections, staffOnly:staffOnly,
-    models:models, catalog:catalog, me:me, users:users, userName:userName, isAdmin:isAdmin, isKho:isKho, ownerOf:ownerOf, canEdit:canEdit, canTechPack:canTechPack,
+    models:models, catalog:catalog, me:me, users:users, userName:userName, isAdmin:isAdmin, isKho:isKho, isQlsx:isQlsx, ownerOf:ownerOf, canEdit:canEdit, canTechPack:canTechPack,
     filter:function(){ return F; }, visible:visible, match:match, onFilter:function(fn){ subs.push(fn); }, setFilter:setFilter,
     badge:function(href, n){ badges[href] = n || 0; drawNav(); }, esc:esc, norm:norm,
     /* Trang nào không có mã nào hiện theo bộ lọc thì hiện thông báo này */

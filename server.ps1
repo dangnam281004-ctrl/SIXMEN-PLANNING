@@ -162,6 +162,15 @@ function OwnerMap() {
   if (Test-Path $f) { $c = Val ([System.IO.File]::ReadAllText($f, $utf8)); foreach ($x in @($c["models"])) { $m[[string]$x["key"]] = [string]$x["owner"] } }
   return $m
 }
+# QĐ-3 (quản lý duyệt 25/11/2026): Planning chỉ phục vụ bộ phận sản xuất, không dùng tài khoản Kho. Việc trước đây của "Kho" chuyển cho
+# Quản lý sản xuất = Admin hoặc nhân viên phụ trách ít nhất 1 mã (tài khoản Kho cũ, nếu còn, giữ quyền như trước)
+function IsQlsx($me) { $r = [string]$me["role"]; if ($r -eq "admin" -or $r -eq "kho") { return $true }; if ($r -ne "staff") { return $false }; $u = [string]$me["id"]; foreach ($v in @((OwnerMap).Values)) { if ([string]$v -eq $u) { return $true } }; return $false }
+# Người được ghi nhận hàng NCC giao / kiểm nhận của 1 đơn mua: nhân viên thực thi đã tiếp nhận, hoặc quản lý sản xuất phụ trách mọi mã của đơn mua
+function BuyRecvOk($Ds, $me) {
+  $r = [string]$me["role"]; if ($r -eq "admin" -or $r -eq "kho") { return $true }; if ($r -ne "staff" -or -not $Ds) { return $false }; $u = [string]$me["id"]
+  $g = $Ds["giao"]; if ($g -and [string]$g["user"] -eq $u -and -not $g["traAt"] -and ((Num $g["v"]) -ne 2 -or $g["ackAt"])) { return $true }
+  $own = OwnerMap; $mods = Arr $Ds["models"]; return ($mods.Count -gt 0 -and (@($mods | Where-Object { $own[[string]$_] -ne $u }).Count -eq 0))
+}
 # Nhân viên chỉ được đổi phần của mã mình phụ trách + vài mục dùng chung; trả về danh sách phần bị cấm
 function Forbidden([string]$key, $changed, $me) {
   if ($me["role"] -eq "admin") { return ,@() }
@@ -184,7 +193,7 @@ function Dict($v) { if ($v -is [System.Collections.IDictionary]) { return $v }; 
 function Num($v) { if ($null -eq $v -or [string]$v -eq "") { return 0.0 }; $d = 0.0; if ([double]::TryParse([string]$v, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$d)) { return $d }; return 0.0 }
 function NvlForbidden($base, $mine, $me) {
   $role = [string]$me["role"]; if ($role -eq "admin") { return ,@() }
-  $b = Dict $base; $m = Dict $mine; $kho = ($role -eq "kho")
+  $b = Dict $base; $m = Dict $mine; $khoOld = ($role -eq "kho"); $kho = IsQlsx $me   # QĐ-3: việc "Kho" → quản lý sản xuất (đơn mua: thêm người thực thi, xem BuyRecvOk)
   $bad = @()
   foreach ($k in @("cfg", "lossGroup")) { if ((J $b[$k]) -ne (J $m[$k])) { $bad += $k } }
   if (-not $kho -and (J $b["factoryOk"]) -ne (J $m["factoryOk"])) { $bad += "factoryOk" }
@@ -206,7 +215,7 @@ function NvlForbidden($base, $mine, $me) {
     $x = $bp[$id]; $y = $mp[$id]
     if ((J $x) -eq (J $y)) { continue }
     $ok = $false
-    if ($kho -and $x -and $y -and (@("nhan-mot-phan", "da-nhan") -contains [string]$y["status"])) {
+    if ($khoOld -and $x -and $y -and (@("nhan-mot-phan", "da-nhan") -contains [string]$y["status"])) {
       $ok = $true
       foreach ($f in (Uniq (@($x.Keys) + @($y.Keys)))) { if ((@("received", "status", "log") -notcontains $f) -and ((J $x[$f]) -ne (J $y[$f]))) { $ok = $false } }
       $rx = Arr $x["received"]; $ry = Arr $y["received"]
@@ -227,7 +236,7 @@ function NvlForbidden($base, $mine, $me) {
       if ($ok -and -not $x) { foreach ($l in (Arr $y["lines"])) { if ((Arr $l["received"]).Count -gt 0) { $ok = $false } } }
       if ($ok -and $x) { $ok = -not (Has $y["lines"] { param($q) (Arr $q["received"]).Count -gt 0 }) }
     }
-    if ($y -and $x -and $kho -and (@("nhan-mot-phan", "da-nhan") -contains [string]$y["status"]) -and (@("da-gui", "ncc-xac-nhan", "nhan-mot-phan") -contains [string]$x["status"])) {
+    if ($y -and $x -and (BuyRecvOk $x $me) -and (-not $x["shortClose"]) -and (@("nhan-mot-phan", "da-nhan") -contains [string]$y["status"]) -and (@("da-gui", "ncc-xac-nhan", "nhan-mot-phan") -contains [string]$x["status"])) {
       $ok = ((J (StripRecv $x $true)) -eq (J (StripRecv $y $true)))
       $lx = ById $x["lines"]
       foreach ($l in (Arr $y["lines"])) { $rx = Arr $lx[[string]$l["id"]]["received"]; $ry = Arr $l["received"]; if ($ry.Count -lt $rx.Count) { $ok = $false } else { for ($i = 0; $i -lt $rx.Count; $i++) { if ((J $rx[$i]) -ne (J $ry[$i])) { $ok = $false } } } }
@@ -258,7 +267,11 @@ function StockErrors($base, $mine, $me) {
     $e = $ml[$id]; $kd = [string]$e["kind"]
     if ([string]$e["by"] -ne [string]$me["id"]) { $err += "Dòng sổ tồn $id ghi sai người thực hiện"; continue }
     if (-not ([string]$e["reason"]).Trim()) { $err += "Dòng sổ tồn $id thiếu lý do"; continue }
-    if ($role -eq "staff" -and (@("xuat", "huy-xuat") -notcontains $kd)) { $err += "Tài khoản nhân viên không được điều chỉnh tồn ($kd). Báo sai lệch để Kho / Admin xử lý"; continue }
+    # QĐ-3: nhập mua (kiểm nhận) → người được ghi nhận của đơn mua đó (BuyRecvOk); điều chỉnh kiểm kê / nhận xưởng trả → quản lý sản xuất
+    $stOk = (@("xuat", "huy-xuat") -contains $kd)
+    if (-not $stOk -and $kd -eq "nhap-mua") { $rf = [string]$e["ref"]; $bl0 = $null; foreach ($z in (Arr $m["buyLists"])) { if ([string]$z["id"] -eq $rf) { $bl0 = $z } }; $bx0 = $null; foreach ($z in (Arr $b["buyLists"])) { if ([string]$z["id"] -eq $rf) { $bx0 = $z } }; $stOk = $bl0 -and $bx0 -and (BuyRecvOk $bx0 $me) }
+    if (-not $stOk -and (@("dieu-chinh", "tra-xuong") -contains $kd)) { $stOk = IsQlsx $me }
+    if ($role -eq "staff" -and -not $stOk) { $err += "Tài khoản này không được thay đổi tồn ($kd). Báo sai lệch để quản lý sản xuất xử lý"; continue }
     if ([math]::Abs((Num $e["after"]) - (Num $e["before"]) - (Num $e["delta"])) -gt 1e-6) { $err += "Dòng sổ tồn ${id}: trước / sau không khớp số thay đổi"; continue }
     $kk = [string]$e["item"] + "|" + [string]$e["field"]; $sum[$kk] = [double]$sum[$kk] + (Num $e["delta"])
   }
@@ -775,7 +788,9 @@ function NvlOp($me, $q) {
   $code = [string]$o["code"]
   $own = (OwnerMap)[$model] -eq [string]$me["id"]
   $canHold = ($role -eq "admin") -or $own
-  $canShip = $canHold -or ($role -eq "kho")
+  # QĐ-3: xuất NVL theo phiếu khi gửi xưởng = việc của nhân viên thực thi đơn (đã tiếp nhận) hoặc quản lý sản xuất phụ trách mã
+  $exO = $o["exec"]; $isExReady = $exO -and [string]$exO["user"] -eq [string]$me["id"] -and -not $exO["traAt"] -and ((Num $exO["v"]) -ne 2 -or $exO["ackAt"])
+  $canShip = $canHold -or ($role -eq "kho") -or $isExReady
   if ((@("giu", "nha") -contains $op -and -not $canHold) -or (@("xuat", "huy-phieu") -contains $op -and -not $canShip)) { return @{ code = 403; body = @{ error = "Tài khoản này không có quyền với NVL của đơn $code" } } }
   if (($op -eq "giu" -or $op -eq "xuat") -and $o["cancelled"]) { return @{ code = 409; body = @{ error = "Đơn $code đã huỷ" } } }
   $items = ById $nv["items"]
@@ -871,9 +886,10 @@ function NvlOp($me, $q) {
     # Chỉ ghi nhận để đối chiếu: KHÔNG đổi tồn, KHÔNG đổi sổ phân bổ, KHÔNG đổi công thức dư ở xưởng. Số nhận khác số xuất → giao diện hiện Lệch.
     $px = $null; foreach ($x in $issues) { if ([string]$x["id"] -eq [string]$q["issue"] -and [string]$x["oid"] -eq $oid) { $px = $x } }
     if (-not $px -or $px["void"]) { return @{ code = 409; body = @{ error = "Không tìm thấy phiếu xuất còn hiệu lực" } } }
-    $isKho = ($role -eq "admin") -or ($role -eq "kho"); $isExO = (ExecOf $o) -eq [string]$me["id"]
-    if ($op -eq "xn-de-nghi" -and -not ($isKho -or $isExO)) { return @{ code = 403; body = @{ error = "Chỉ người thực thi đơn $code (hoặc Kho / Admin) gửi đề nghị xác nhận" } } }
-    if ($op -ne "xn-de-nghi" -and -not $isKho) { return @{ code = 403; body = @{ error = "Chỉ Kho / Admin ghi hoặc từ chối xác nhận xưởng đã nhận" } } }
+    # QĐ-3: không dùng tài khoản Kho → quản lý sản xuất phụ trách mã ghi / từ chối; người thực thi đơn gửi đề nghị (giữ 2 người kiểm)
+    $isKho = ($role -eq "admin") -or ($role -eq "kho") -or $own; $isExO = (ExecOf $o) -eq [string]$me["id"]
+    if ($op -eq "xn-de-nghi" -and -not ($isKho -or $isExO)) { return @{ code = 403; body = @{ error = "Chỉ người thực thi đơn $code (hoặc quản lý sản xuất phụ trách mã) gửi đề nghị xác nhận" } } }
+    if ($op -ne "xn-de-nghi" -and -not $isKho) { return @{ code = 403; body = @{ error = "Chỉ quản lý sản xuất phụ trách mã ghi hoặc từ chối xác nhận xưởng đã nhận" } } }
     $pno = [string]$px["no"]; $rq = $px["recvReq"]
     if ($op -eq "xn-tu-choi") {
       if (-not ($rq -is [System.Collections.IDictionary] -and [string]$rq["state"] -eq "cho")) { return @{ code = 409; body = @{ error = "Phiếu $pno không có đề nghị đang chờ xác nhận"; dup = $true } } }
@@ -1235,6 +1251,28 @@ function BuyOp($me, $q) {
     if ($why.Count) { return (& $no409 ("Chưa hoàn tất được đơn mua ${no}: " + ($why -join "; "))) }
     $Ds["doneAt"] = $now; $Ds["doneBy"] = $uid; AddListLog $Ds "xong" "Giao nhận + hồ sơ hợp lệ, đã xác nhận bàn giao" $uid $now; $note = "Hoàn tất đơn mua $no"
   }
+  elseif ($op -eq "chot-thieu") {
+    # CR05 · QĐ-2 (quản lý duyệt 25/11/2026): NCC giao thiếu → quản lý sản xuất phụ trách mã quyết định chấp nhận. Phần còn thiếu thôi tính "đang về".
+    # Không tăng tồn, không tự xác nhận KHTL. Trạng thái về "da-nhan" + shortClose để code cũ vẫn đọc được (rollback an toàn)
+    $ownAll = $mods.Count -gt 0 -and (@($mods | Where-Object { $own[[string]$_] -ne $uid }).Count -eq 0)
+    if (-not ($adm -or $ownAll)) { return (& $deny "Chỉ quản lý sản xuất phụ trách mã quyết định chốt nhận thiếu") }
+    if (@("da-gui", "ncc-xac-nhan", "nhan-mot-phan") -notcontains $st) { return (& $no409 "Đơn mua $no không còn đang giao (trạng thái: $st)") }
+    if ($Ds["shortClose"]) { return @{ code = 409; body = @{ error = ("Đơn mua $no đã được chốt nhận thiếu bởi " + (& $who $Ds["shortClose"]["by"]) + " lúc " + (& $hm $Ds["shortClose"]["at"])); dup = $true } } }
+    if (-not $reason) { return (& $bad "Ghi lý do chấp nhận giao thiếu") }
+    $rows = @(); $pendT = @(); $totS = 0.0
+    foreach ($l in (Arr $Ds["lines"])) {
+      $ok = 0.0; $bd = 0.0; $gi = 0.0
+      foreach ($r in (Arr $l["received"])) { if (-not ($r -is [System.Collections.IDictionary])) { continue }; $k = [string]$r["kind"]; if ($k -eq "kg") { continue }; if ($k -eq "giao") { $gi += Num $r["qty"] } elseif ($k -eq "qc") { $ok += Num $r["ok"]; $bd += Num $r["bad"] } else { $ok += Num $r["qty"]; $gi += Num $r["qty"] } }
+      $pd = [math]::Max(0, $gi - $ok - $bd); if ($pd -gt 1e-9) { $pendT += ([string]$l["itemName"] + " " + [math]::Round($pd, 2) + " " + [string]$l["unit"]) }
+      $sh = [math]::Max(0, (Num $l["qty"]) - $ok); $totS += $sh
+      $rows += @{ id = [string]$l["id"]; item = [string]$l["item"]; itemName = [string]$l["itemName"]; color = [string]$l["color"]; unit = [string]$l["unit"]; qty = (Num $l["qty"]); got = $ok; short = $sh }
+    }
+    if ($pendT.Count) { return (& $no409 ("Còn hàng NCC đã giao chưa kiểm nhận: " + ($pendT -join ", ") + ". Ghi kết quả kiểm nhận trước khi chốt nhận thiếu")) }
+    if ($totS -le 1e-9) { return (& $no409 "Đơn mua $no đã nhận đủ, không cần chốt nhận thiếu") }
+    $Ds["shortClose"] = @{ at = $now; by = $uid; reason = $reason; prevStatus = $st; lines = $rows }; $Ds["status"] = "da-nhan"
+    $txt = (@($rows | Where-Object { $_["short"] -gt 1e-9 } | ForEach-Object { $_["itemName"] + " thiếu " + [math]::Round($_["short"], 2) + " " + $_["unit"] + " (nhận " + [math]::Round($_["got"], 2) + "/" + [math]::Round($_["qty"], 2) + ")" })) -join "; "
+    AddListLog $Ds "chot-thieu" ("Chốt nhận thiếu · " + $txt + " · lý do: " + $reason) $uid $now; $note = "Chốt nhận thiếu đơn mua $no · $txt · lý do: $reason"
+  }
   elseif ($op -eq "mo-lai") {
     if (-not $adm) { return (& $deny "Chỉ Admin mở lại đơn mua đã hoàn tất") }
     if (-not $Ds["doneAt"]) { return (& $no409 "Đơn mua $no chưa hoàn tất") }
@@ -1322,7 +1360,27 @@ function ExecLogAdd($o, $e) { $L = [System.Collections.ArrayList]::new(); foreac
 # ===== V5 · Phân công theo công đoạn (anh duyệt 10/11/2026) =====
 # Chốt đơn → server tự giao người thực thi mặc định (danh mục: exec.user). Người thực thi (nhân viên) được sửa PHẦN THỰC THI của đơn được giao
 # (PO, gửi xưởng, tiến độ, giao nhận, QC, chứng từ), không sửa phần kế hoạch (số lượng, màu, size, xưởng…), không thêm / xoá đơn.
-$ExecFields = @("check", "erpCode", "erpAt", "erpBy", "erpCode2", "erpAt2", "erpBy2", "sentAt", "sentBy", "ackAt", "ackBy", "ackNote", "startedAt", "startedBy", "dueDate", "calls", "receipts", "recvClose", "recvLog", "arrived", "ctu", "ctuLog", "sixmen")
+$ExecFields = @("check", "erpCode", "erpAt", "erpBy", "erpCode2", "erpAt2", "erpBy2", "sentAt", "sentBy", "ackAt", "ackBy", "ackNote", "startedAt", "startedBy", "dueDate", "dueFirst", "dueLog", "calls", "receipts", "recvClose", "recvLog", "arrived", "ctu", "ctuLog", "sixmen")
+# CR04 · QĐ-1 (quản lý duyệt 25/11/2026): hẹn gốc (dueFirst) ghi 1 lần, không sửa / xoá; lịch sử đổi hẹn (dueLog) chỉ thêm;
+# đổi ngày hẹn đã có phải kèm 1 dòng lịch sử mới (từ → đến, lý do). Kiểm ở server, áp dụng mọi tài khoản (trừ Admin khôi phục bản lưu)
+function DueErrors($base, $mine) {
+  $err = @(); $bo = @{}
+  foreach ($p in @((Dict (Dict $base)["models"]).Values)) { foreach ($o in @((Arr (Dict $p)["orders"]) + (Arr (Dict $p)["gapOrders"]))) { if ($o -is [System.Collections.IDictionary]) { $bo[[string]$o["id"]] = $o } } }
+  foreach ($p in @((Dict (Dict $mine)["models"]).Values)) { foreach ($o in @((Arr (Dict $p)["orders"]) + (Arr (Dict $p)["gapOrders"]))) {
+    if (-not ($o -is [System.Collections.IDictionary])) { continue }; $x = $bo[[string]$o["id"]]; if (-not $x) { continue }
+    $cd = $(if ($o["code"]) { [string]$o["code"] } else { [string]$o["id"] })
+    if ($x["dueFirst"] -and (J $x["dueFirst"]) -ne (J $o["dueFirst"])) { $err += "Ngày hẹn gốc của đơn $cd không được sửa / xoá" }
+    $lx = Arr $x["dueLog"]; $ly = Arr $o["dueLog"]
+    if ($ly.Count -lt $lx.Count) { $err += "Lịch sử đổi hẹn của đơn $cd không được xoá" } else { for ($i = 0; $i -lt $lx.Count; $i++) { if ((J $lx[$i]) -ne (J $ly[$i])) { $err += "Lịch sử đổi hẹn của đơn $cd không được sửa"; break } } }
+    $d0 = [string]$x["dueDate"]; $d1 = [string]$o["dueDate"]
+    if ($d0 -and $d1 -ne $d0) {
+      $nw = @(); for ($i = $lx.Count; $i -lt $ly.Count; $i++) { $nw += $ly[$i] }
+      $ok = @($nw | Where-Object { $_ -is [System.Collections.IDictionary] -and [string]$_["to"] -eq $d1 -and ([string]$_["reason"]).Trim() }).Count -gt 0
+      if (-not $ok) { $err += "Đổi ngày hẹn đơn $cd ($d0 → $(if ($d1) { $d1 } else { 'trống' })) phải ghi lý do (lịch sử đổi hẹn)" }
+    }
+  } }
+  return ,$err
+}
 function ExecDefault() {
   $f = Join-Path $DataDir "danhmuc-v1.json"; if (-not (Test-Path $f)) { return $null }
   $c = Val ([System.IO.File]::ReadAllText($f, $utf8)); $id = [string]((Dict (Dict $c)["exec"])["user"]); if (-not $id) { return $null }
@@ -1939,6 +1997,7 @@ while ($listener.IsListening) {
               $after = $mine
               if ($base -ne $cur -and $null -ne $baseVal -and $null -ne $curVal) { $after = Merge3 $key $baseVal $mine ($JS.DeserializeObject((J $curVal))) }
               if ($null -ne $after) { $holdErr = HoldErrors $curVal $after }
+              if ($holdErr.Count -eq 0 -and $null -ne $after -and -not (($me["role"] -eq "admin") -and ($reason -like "Khôi phục*"))) { $holdErr = DueErrors $curVal $after }   # QĐ-1
             }
             if ($key -eq "nvl-v3" -and $bad.Count -eq 0) {
               $ref = $(if ($null -ne $baseVal) { $baseVal } else { $curVal })

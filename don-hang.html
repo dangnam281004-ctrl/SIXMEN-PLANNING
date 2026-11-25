@@ -148,7 +148,7 @@ function render(){
         <div><span class="k">Ngày đặt</span>${dmy(o.date)}</div>
         ${o.khtl&&o.closed?`<div><span class="k">Từ kế hoạch tương lai</span><b>${esc(o.khtl.code)}</b> · lập ${dmy(o.khtl.planDate)}${o.khtl.planCode?` (mã lúc lập ${esc(o.khtl.planCode)})`:""} · chốt ${o.khtl.closedAt?Don.hm(o.khtl.closedAt):"—"} · chờ NVL ${Math.max(0,Math.round(((o.khtl.closedAt||0)-(o.khtl.at||0))/864e5))} ngày
           ${(o.khtl.log||[]).length?`<details class="small"><summary>Lịch sử kế hoạch (${o.khtl.log.length})</summary>${o.khtl.log.slice().reverse().map(e=>`<div>${Don.hm(e.at)} · ${esc(Khung.userName(e.by))} · ${esc(e.act)}${e.note?" · "+esc(e.note):""}</div>`).join("")}</details>`:""}</div>`:""}
-        <div><span class="k">Xưởng hẹn giao</span>${can&&!o.arrived&&!o.cancelled?`<input type="date" class="field" id="due" value="${o.dueDate||""}">`:dmy(o.dueDate)}</div>
+        <div data-duebox><span class="k">Xưởng hẹn giao</span>${dueCell(o,can&&!o.arrived&&!o.cancelled)}</div>
         <div><span class="k">Mã PO ERP</span>${o.qlvh||(v3&&o.closed&&!o.cancelled)?poCell(o)   /* mã PO chỉ nhập ở Duyệt PO — tránh ô trùng */
           :!o.closed?`<span class="muted small">nhập sau khi chốt, ở mục Duyệt PO (QLVH)</span>`
           :can?`<input class="field" id="erp" value="${esc(o.erpCode||"")}" placeholder="Mã PO trên ERP">`:esc(o.erpCode||"—")}</div>
@@ -678,9 +678,40 @@ document.addEventListener("click",e=>{
       else { delete o.closed; o.reopenLog=(o.reopenLog||[]).concat({at:Date.now(), by:ME()}); } });
     location.href="ke-hoach.html"+(mk?"?m="+mk:""); return; }
 });
+/* ===== CR04 · QĐ-1 (quản lý duyệt 25/11/2026): ngày hẹn gốc + lịch sử đổi hẹn =====
+   Hẹn gốc (o.dueFirst) ghi 1 lần khi nhập ngày hẹn lần đầu (đơn thêu / phôi: lúc chốt), không sửa được; dùng tính tỷ lệ đúng hạn.
+   Hẹn hiện hành (o.dueDate) phục vụ theo dõi vận hành; mỗi lần đổi bắt buộc lý do, lưu o.dueLog. Đơn cũ đã có hẹn trước khi áp dụng: KHÔNG tự tạo hẹn gốc */
+function dueCell(o,ed){
+  const F=o.dueFirst, L=o.dueLog||[], d=F&&o.dueDate?Don.diff(F.date,o.dueDate):0;
+  const cur=o.dueDate?`<b>${dmy(o.dueDate)}</b>`:`<span class="muted">chưa có</span>`;
+  const head=F?`<div data-duefirst="${esc(F.date)}">Hẹn gốc: <b>${dmy(F.date)}</b> <span class="muted small">· ${F.src==="chot"?"ghi lúc chốt":"nhập"} ${Don.hm(F.at)} · ${esc(Khung.userName(F.by))}</span></div>`
+    :o.dueDate?`<div class="small" data-duefirst=""><span class="muted">Chưa có hẹn gốc (đơn có hẹn trước khi áp dụng, không tự tạo)</span></div>`:"";
+  const now=`<div data-duecur="${esc(o.dueDate||"")}">${F||L.length?"Hẹn hiện hành: ":""}${cur}${L.length?` <span class="ux-b o">đổi ${L.length} lần${d?` · ${d>0?"+":""}${d} ngày`:""}</span>`:""}</div>`;
+  const btn=ed?`<div><button type="button" class="btn ghost" data-duedlg>${o.dueDate?"Đổi ngày hẹn…":"Nhập ngày hẹn…"}</button></div>`:"";
+  const hist=L.length?`<details class="small" data-duelog><summary>Lịch sử đổi hẹn (${L.length})</summary>${L.slice().reverse().map(x=>`<div>${Don.hm(x.at)} · ${esc(Khung.userName(x.by))} · ${x.from?dmy(x.from):"—"} → <b>${dmy(x.to)}</b> · ${esc(x.reason||"")}</div>`).join("")}</details>`:"";
+  return head+now+btn+hist;
+}
+function dueDlg(o){
+  const old=document.getElementById("uxDueForm"); if(old) old.remove();
+  const first=!o.dueDate, w=document.createElement("div"); w.className="ux-dlg"; w.id="uxDueForm";
+  w.innerHTML=`<form role="dialog" aria-modal="true" aria-label="Ngày xưởng hẹn giao"><h3>${first?"Nhập ngày xưởng hẹn giao":"Đổi ngày xưởng hẹn giao"}</h3>
+    ${first?`<div class="ux-hint">Ngày nhập lần đầu là <b>hẹn gốc</b>, dùng để tính tỷ lệ giao đúng hạn. Sau này đổi hẹn phải ghi lý do.</div>`:`<div class="ux-hint">Hẹn hiện hành: <b>${dmy(o.dueDate)}</b>${o.dueFirst?` · hẹn gốc ${dmy(o.dueFirst.date)} giữ nguyên để báo cáo đúng hạn không đổi theo ngày mới`:""}.</div>`}
+    <label>Ngày hẹn${first?"":" mới"}<input type="date" name="d" value="${esc(o.dueDate||"")}"></label>
+    ${first?"":`<label>Lý do đổi hẹn (bắt buộc)<input name="reason" placeholder="VD: Xưởng báo thiếu chỉ thêu, lùi 5 ngày"></label>`}
+    <div class="err"></div><div class="acts"><button type="button" class="btn" data-x>Huỷ</button><button type="submit" class="btn primary">Lưu</button></div></form>`;
+  document.body.appendChild(w);
+  const f=w.querySelector("form"), close=()=>w.remove(), er=m=>{ w.querySelector(".err").textContent=m; };
+  w.querySelector("[data-x]").onclick=close; w.addEventListener("click",e=>{ if(e.target===w) close(); });
+  f.onsubmit=e=>{ e.preventDefault(); const v=f.d.value, why=first?"":f.reason.value.trim();
+    if(!v){ er("Chọn ngày hẹn."); return; } if(!first&&v===o.dueDate){ er("Ngày mới trùng ngày hẹn hiện hành."); return; } if(!first&&!why){ er("Ghi lý do đổi hẹn."); return; }
+    close(); Don.mutate(OID,x=>{ const now=Date.now();
+      if(!x.dueDate){ x.dueDate=v; if(!x.dueFirst) x.dueFirst={date:v, at:now, by:ME(), src:"nhap"}; return; }
+      if(x.dueDate===v) return false; (x.dueLog=x.dueLog||[]).push({at:now, by:ME(), from:x.dueDate, to:v, reason:why}); x.dueDate=v; }); };
+  setTimeout(()=>f.d.focus(),0);
+}
+document.addEventListener("click",e=>{ if(e.target.closest("[data-duedlg]")){ const f=find(); if(f) dueDlg(f.o); } });
 document.addEventListener("change",e=>{
   const t=e.target;
-  if(t.id==="due") Don.mutate(OID,o=>{ if(t.value) o.dueDate=t.value; else delete o.dueDate; });
   if(t.id==="nvlNeed") Don.mutate(OID,o=>{ if(t.value) o.nvlNeedDate=t.value; else delete o.nvlNeedDate; });
   if(t.id==="started"){ if(!t.value||t.value>Don.today()){ alert("Ngày bắt đầu chưa đúng."); render(); return; } Don.mutate(OID,o=>{ o.startedAt=t.value; o.startedBy=ME(); }); }
   if(t.id==="qPo2") Don.mutate(OID,o=>{ if(o.qlvh) return false; const v=t.value.trim(); if(v===(o.erpCode2||"")) return false; o.erpCode2=v; if(v){ o.erpAt2=Date.now(); o.erpBy2=ME(); } else { delete o.erpAt2; delete o.erpBy2; } });
