@@ -1472,7 +1472,10 @@ function NvlChotErr($o, [string]$model, $me, $plan) {
     foreach ($Ds in (Arr $nv["buyLists"])) { if (@("da-gui", "ncc-xac-nhan", "nhan-mot-phan") -notcontains [string]$Ds["status"]) { continue }
       foreach ($Ln in (Arr $Ds["lines"])) { if ([string]$Ln["item"] -ne $id) { continue }
         foreach ($s in (Arr $Ln["src"])) { if ([string]$s["id"] -eq $oid) { $la = LineAlloc $alloc ([string]$Ln["id"]); $inc += [math]::Max(0, [math]::Min((PlanOf $s) - [double]$la.by[$oid], (Num $Ln["qty"]) - (LineGot $Ln))) } } } }
-    if ($need -gt $held + $free + $inc + 1e-6) { $err += ([string]$it["name"] + " thiếu " + [math]::Round($need - $held - $free - $inc, 2)) }
+    if ($need -gt $held + $free + $inc + 1e-6) {
+      # Go-live 01/12/2026 (quản lý duyệt): tồn trống = chưa khai báo, không coi là 0 → báo đúng lý do, vẫn không cho chốt thường
+      if (($null -eq $it["stock"] -or [string]$it["stock"] -eq "") -and ($null -eq $it["stockCay"] -or [string]$it["stockCay"] -eq "")) { $err += ([string]$it["name"] + " chưa khai báo tồn (không tính là 0)") }
+      else { $err += ([string]$it["name"] + " thiếu " + [math]::Round($need - $held - $free - $inc, 2)) } }
   }
   foreach ($g in $req) { if ($g -ne "mavach" -and -not $have[[string]$g]) { $err += ("thiếu dòng NVL nhóm " + @{ vai = "Vải"; bo = "Bo"; nhan = "Nhãn sườn" }[[string]$g]) } }
   $cay = 0.0; foreach ($l in (Arr $o["lines"])) { $cay += (Num $l["cay"]) }; if ($vai + 1e-6 -lt $cay) { $err += ("tổng vải " + [math]::Round($vai, 2) + " cây < số cây của đơn " + $cay) }
@@ -1483,7 +1486,7 @@ function LiveRecv($o) { return Has $o["receipts"] { param($r) ($r -is [System.Co
 # Sửa bản sắp lưu cho đúng quy tắc QLVH; trả về lỗi (đơn chưa duyệt mà có tiến độ sản xuất) + có sửa gì không
 function GuardPlan($cur, $final, $me) {
   $err = [System.Collections.ArrayList]::new(); $chg = $false
-  $co = @{}; foreach ($x in (PlanOrders $cur)) { $co[[string]$x.o["id"]] = $x.o }
+  $co = @{}; $cgap = @{}; foreach ($x in (PlanOrders $cur)) { $co[[string]$x.o["id"]] = $x.o; $cgap[[string]$x.o["id"]] = $x.gap }
   foreach ($x in (PlanOrders $final)) {
     $o = $x.o; $c = $co[[string]$o["id"]]
     foreach ($f in $QlvhKeep) { $cv = $null; if ($c) { $cv = $c[$f] }; if ((J $o[$f]) -ne (J $cv)) { $chg = $true; if ($null -ne $cv) { $o[$f] = $cv } else { $null = $o.Remove($f) } } }   # 18/11/2026 (anh duyệt): không dùng $(...) — mảng 1 phần tử (qlvhLog, execLog, vuong…) bị mở thành đối tượng, giống lỗi đã sửa ở dòng 808
@@ -1501,8 +1504,21 @@ function GuardPlan($cur, $final, $me) {
     # V5.3 (14/11/2026): chốt KHÔNG tự giao người thực thi nữa — Đăng Nam bấm "Bàn giao" riêng (op ban-giao)
     if ($justClosed -and (Num $o["flow"]) -ne 3) { $o["flow"] = 3; $chg = $true }
     # CR03 (24/11/2026): vừa chốt → bắt buộc có xưởng (đơn thêu / phôi: loại hình theo danh mục); Cần đặt có phiên bản mới hơn bản lập kế hoạch → phải có xác nhận đã xem chênh lệch
-    # vừa chốt trong lần lưu này (kể cả đơn mới tạo đã chốt): closedTs gần đây (≤ 1 ngày). Dữ liệu cũ / nhập lại không có closedTs mới → không áp
-    $cr3 = $o["closed"] -and -not $o["cancelled"] -and (-not $c -or -not $c["closed"]) -and $o["closedTs"] -and ([math]::Abs((NowMs) - (Num $o["closedTs"])) -lt 86400000)
+    # Go-live 01/12/2026 (quản lý duyệt): server TỰ xác định đơn vừa chuyển sang chốt (trước chưa chốt / đơn mới đã chốt), KHÔNG dựa vào closedTs do trang gửi.
+    # Admin khôi phục bản lưu cũ (lý do "Khôi phục…") không qua GuardPlan nên không bị ảnh hưởng
+    $cr3 = $o["closed"] -and -not $o["cancelled"] -and (-not $c -or -not $c["closed"])
+    # Chống lách: đơn đã chốt bị sửa qua API để né kiểm NVL (đổi sang xưởng gia công, bỏ chốt ngoại lệ, chuyển từ thêu / phôi sang gia công, tăng số cây) → kiểm lại NVL như chốt thường
+    $nvlRe = $null
+    if ($me -and -not $cr3 -and $o["closed"] -and $c -and $c["closed"] -and -not $x.gap -and (@("hoa", "mien") -contains [string]$o["xuong"]) -and -not ($o["chotOverride"] -is [System.Collections.IDictionary])) {
+      $cay0 = 0.0; foreach ($l in (Arr $c["lines"])) { $cay0 += (Num $l["cay"]) }; $cay1 = 0.0; foreach ($l in (Arr $o["lines"])) { $cay1 += (Num $l["cay"]) }
+      $why = @()
+      if (@("hoa", "mien") -notcontains [string]$c["xuong"]) { $why += "đổi sang xưởng gia công" }
+      if ($c["chotOverride"] -is [System.Collections.IDictionary]) { $why += "bỏ chốt ngoại lệ" }
+      if ($cgap[[string]$o["id"]]) { $why += "chuyển từ đơn thêu / phôi sang gia công" }
+      if ($cay1 -gt $cay0 + 1e-6) { $why += "tăng số cây" }
+      if ($why.Count) { $nvlRe = $why -join ", " }
+    }
+    if ($nvlRe) { $ne = NvlChotErr $o $x.m $me $final; if ($ne) { $null = $err.Add("CR03: " + (OrdLbl $o $x.m) + " đã chốt, sửa (" + $nvlRe + ") phải kiểm lại NVL: " + ($ne -replace '^CR03: ', '')) } }
     if ($cr3 -and $me) {
       $lb = OrdLbl $o $x.m
       if ($x.gap) { if (@("theu", "phoi") -notcontains [string]$o["type"]) { $null = $err.Add("CR03: " + $lb + " chưa đúng loại hình thêu / phôi") } }
