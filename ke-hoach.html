@@ -875,7 +875,7 @@ function holdDialog(o, mode){
       const rows=C.rows.map(r=>{ const rem=Math.max(0,r.need-r.holdKho-r.holdXuong-r.issued), free=avail&&avail[r.it.id]!=null?avail[r.it.id]:r.freeKho; return {r, rem, free, sug:Math.floor(Math.min(rem,free)*100)/100}; });
       box.innerHTML=`<div class="hd" role="dialog" aria-modal="true" aria-label="Giữ NVL"><h3>${mode==="chot"?"Chốt đơn":"Giữ NVL"} · ${esc(oo.khtl&&!oo.closed?oo.khtl.code:OL(oo))}</h3>
         <p class="muted small" style="margin:0">${mode==="chot"?"Chốt khoá số lượng và tính vào Đã đặt; thiếu NVL vẫn chốt được, phần thiếu theo dõi ở Đơn sản xuất. ":""}Server kiểm tra lại khả dụng lúc bấm: đơn khác vừa giữ trước thì báo số còn lại, không tự cắt.</p>
-        ${C.missing.length||C.noRate.length?`<div class="ck-warn"><div class="bad">⚠ ${esc(nvlText(C))}</div></div>`:""}
+        ${C.missing.length||C.noRate.length||(C.noStock||[]).length?`<div class="ck-warn"><div class="bad">⚠ ${esc(nvlText(C))}</div></div>`:""}
         <div class="scroll"><table class="t2"><thead><tr><th>NVL</th><th>Cần</th><th>Đã giữ</th><th>Đã xuất</th><th>Còn cần</th><th>Khả dụng</th><th>Giữ thêm</th></tr></thead><tbody>
         ${rows.map(x=>`<tr><td>${esc(x.r.it.name)}</td><td class="num">${fmt1(x.r.need)} ${esc(x.r.unit)}</td><td class="num">${fmt1(x.r.holdKho+x.r.holdXuong)}</td><td class="num">${fmt1(x.r.issued)}</td><td class="num">${fmt1(x.rem)}</td><td class="num">${fmt1(x.free)}</td>
           <td><input class="sm" data-hq="${x.r.it.id}" inputmode="decimal" value="${x.sug>0?x.sug:""}" aria-label="Giữ thêm ${esc(x.r.it.name)}" style="width:84px"></td></tr>`).join("")||`<tr><td colspan="7" class="muted">Đơn này không có NVL nào tính được.</td></tr>`}</tbody></table></div>
@@ -998,7 +998,9 @@ function nvlText(C){
   const P=[];
   if(C.missing.length) P.push("Kho chưa có: "+C.missing.join(", "));
   if(C.noRate.length) P.push("Chưa có định mức: "+C.noRate.join(", "));
+  if((C.noStock||[]).length) P.push("Chưa khai báo tồn (không tính là 0): "+C.noStock.join(", "));
   C.rows.forEach(r=>{
+    if(r.undecl) return;
     if(r.status==="thieu") P.push(`Thiếu ${r.it.name} ${fmt1(r.short)} ${r.unit}`);
     else if(r.status==="dang-ve") P.push(`${r.it.name} chờ hàng mua về ${fmt1(r.gap)} ${r.unit}`);
     else if(r.status==="du-chua-giu") P.push(`${r.it.name} đủ nhưng chưa giữ`);
@@ -1030,7 +1032,7 @@ function markNVLLines(){
     const C=cache[o.id]=cache[o.id]||nvlCheck(o), l=o.lines[li]; if(!l) return;
     const ids=lineItemNeeds(S.active,l).map(x=>x.it.id), bad=C.rows.filter(r=>ids.includes(r.it.id)&&r.status!=="du");
     const miss=C.missing.filter(s=>s.endsWith(" "+l.color));
-    el.textContent=miss.length||bad.length?"NVL: "+[...miss.map(s=>"kho chưa có "+s.split(" ")[0]), ...bad.map(r=>`${r.it.name} ${NV.STATUS[r.status].toLowerCase()}`)].join(" · "):`NVL: ${NV.ORDER[C.status].toLowerCase()}`;
+    el.textContent=miss.length||bad.length?"NVL: "+[...miss.map(s=>"kho chưa có "+s.split(" ")[0]), ...bad.map(r=>`${r.it.name} ${r.undecl?"chưa khai báo tồn":NV.STATUS[r.status].toLowerCase()}`)].join(" · "):`NVL: ${NV.ORDER[C.status].toLowerCase()}`;
     el.className="rem "+(miss.length||bad.length?"need":"done");
   });
 }
@@ -1047,6 +1049,7 @@ function renderNvlCheck(){
     const notes=[];
     if(C.missing.length) notes.push({c:"bad", t:"Chưa đủ dữ liệu · kho chưa có dòng NVL: "+C.missing.join(", ")+". Thêm ở trang Tồn kho NVL (đúng mẫu / màu)."});
     if(C.noRate.length) notes.push({c:"bad", t:"Chưa đủ dữ liệu · chưa có định mức: "+C.noRate.join(", ")+"."});
+    if((C.noStock||[]).length) notes.push({c:"bad", t:"Chưa đủ dữ liệu · chưa khai báo tồn (không tính là 0, chưa xác định đủ / thiếu): "+C.noStock.join(", ")+". Quản lý sản xuất khai báo ở Tồn kho NVL › Điều chỉnh."});
     C.rows.forEach(r=>{
       const k=o.xuong+"|"+r.it.id, b=Math.max(0,NV.n(bal[k])), ok=(N.factoryOk||{})[k];
       if(b>1e-9 && !(ok&&ok.usable&&ok.quality)) notes.push({c:"warn", t:`${X.name} đang có dư ${fmt1(b)} ${r.unit} ${r.it.name} CHƯA xác nhận (số lượng, chất lượng, dùng được) → không tính. Xác nhận ở trang Tồn kho NVL › NVL ở xưởng.`});
@@ -1054,7 +1057,7 @@ function renderNvlCheck(){
       r.late.forEach(x=>{ notes.push({c:"warn", t:`${r.it.name}: ${esc(x.code||"đơn mua")} về ${dmy(x.eta)}${x.late!=null?`, trễ ${x.late} ngày so với ngày cần ở kho`:""} (${fmt1(x.qty)} ${r.unit}) → chưa tính là đủ.`}); });
     });
     if((o.nvlHold||{}).legacyFactory) notes.push({c:"warn", t:"Phân bổ cũ của đơn này có dùng dư ở xưởng (tự động). Theo quy tắc mới phải xác nhận dư ở xưởng rồi bấm Giữ NVL lại."});
-    const canReq=C.rows.some(r=>r.status==="thieu");
+    const canReq=C.rows.some(r=>r.status==="thieu"&&!r.undecl);
     const hasHold=Object.keys(NV.heldOf(N,o).kho||{}).length>0;
     const AL=(N.alloc||[]).filter(x=>x.oid===o.id), lastAl=AL[AL.length-1];
     C.risk.forEach(x=>notes.push({c:x.lv==="crit"?"bad":"warn", t:"Nguy cơ trễ: "+x.t}));
@@ -1075,10 +1078,10 @@ function renderNvlCheck(){
       <div class="scroll"><table class="t2 nvt"><thead><tr><th>NVL</th><th>ĐVT</th><th>Cần</th><th>Tồn kho</th><th>Đã giữ cho đơn khác</th><th>Khả dụng</th><th>Đơn này đã giữ</th><th>Đã xuất</th><th>Dư ở xưởng đã xác nhận</th><th>Đang về (đã đặt NCC)</th><th>Thiếu</th><th>Danh sách đặt mua</th><th>Kết quả</th></tr></thead><tbody>
       ${C.rows.length?C.rows.map(r=>`<tr><td>${esc(r.it.name)}</td><td>${esc(r.unit)}</td>
         <td class="num">${fmt1(r.need)}${r.loss?`<div class="muted small">gồm hao hụt ${fmt1(r.loss)}%</div>`:r.it.perHasLoss?`<div class="muted small">định mức đã gồm hao hụt</div>`:""}</td>
-        <td class="num">${fmt1(r.stock)}</td><td class="num">${q(r.heldOthers)}</td><td class="num">${fmt1(r.available)}</td>
+        <td class="num">${r.decl===false?`<span class="bad" data-undecl>chưa khai báo</span>`:fmt1(r.stock)}</td><td class="num">${q(r.heldOthers)}</td><td class="num">${fmt1(r.available)}</td>
         <td class="num">${r.holdKho+r.holdXuong>1e-9?`${fmt1(r.holdKho+r.holdXuong)}${r.holdXuong>1e-9?`<div class="muted small">kho ${fmt1(r.holdKho)} · xưởng ${fmt1(r.holdXuong)}</div>`:""}`:`<span class="muted">0</span>`}</td>
         <td class="num">${q(r.issued)}</td><td class="num">${q(r.freeX+r.holdXuong)}</td><td class="num">${q(r.timely)}</td>
-        <td class="num">${r.status==="thieu"?`<b class="bad">${fmt1(r.short)}</b>`:r.status==="dang-ve"?`<span class="muted">${fmt1(r.gap)} chờ về</span>`:`<span class="muted">0</span>`}</td>
+        <td class="num">${r.undecl?`<span class="bad">chưa xác định</span>`:r.status==="thieu"?`<b class="bad">${fmt1(r.short)}</b>`:r.status==="dang-ve"?`<span class="muted">${fmt1(r.gap)} chờ về</span>`:`<span class="muted">0</span>`}</td>
         <td class="small">${r.lists.length?r.lists.map(l=>`${esc(l.no||"")} · ${LIST_ST[l.status]||l.status}`).join("<br>"):r.status==="thieu"?`<span class="bad">chưa có</span>`:"—"}</td>
         <td><span class="pill ${ROW_PILL[r.status]}">${NV.STATUS[r.status]}</span></td></tr>`).join("")
         :`<tr><td colspan="13" class="muted">Chưa tính được NVL nào cho đơn này.</td></tr>`}
@@ -1208,12 +1211,12 @@ function khtlCard(x){
   const {o,m,md}=x, X=XOF(o), k=o.khtl, ed=Khung.canEdit(m), st=x.st, gc=IS_GC(o), kd=kindOf(o);
   /* CR03: FOB / thêu / phôi không dùng NVL gia công → bỏ phần NVL, chỉ còn điều kiện số lượng / xưởng */
   const C=gc?NV.check(N,S,m,o):{rows:[], missing:[], noRate:[], state:"khong-can"}, con=gc?khtlContest(o,C):[], sh=gc?khtlShort(o):[], time=t=>t?PT.hmd(t):"";
-  const shortTxt=[...C.rows.filter(r=>r.status==="thieu").map(r=>`<b class="bad">${esc(r.it.name)} ${fmt1(r.short)} ${esc(r.unit)}</b>`),
+  const shortTxt=[...C.rows.filter(r=>r.status==="thieu").map(r=>r.undecl?`<b class="bad" data-undecl>${esc(r.it.name)} chưa khai báo tồn</b>`:`<b class="bad">${esc(r.it.name)} ${fmt1(r.short)} ${esc(r.unit)}</b>`),
     ...C.rows.filter(r=>r.status==="dang-ve").map(r=>`${esc(r.it.name)} ${fmt1(r.gap)} ${esc(r.unit)} <span class="muted">chờ về</span>`)];
   const Ls=[...new Map(C.rows.flatMap(r=>r.lists).map(L=>[L.id,L])).values()];
   const eta=C.rows.flatMap(r=>r.eta||[]).filter(Boolean).sort(), pend=C.rows.reduce((a,r)=>a+n(r.pending),0), late=eta.filter(e=>e<today());
   const draft=Ls.filter(L=>L.status==="nhap");
-  const NEXT={"chua-du-lieu":`Bổ sung dữ liệu NVL ở Tồn kho NVL: ${esc([...C.missing,...C.noRate.map(z=>"định mức "+z)].join(", "))}.`,
+  const NEXT={"chua-du-lieu":`Bổ sung dữ liệu NVL ở Tồn kho NVL: ${esc([...C.missing,...C.noRate.map(z=>"định mức "+z),...(C.noStock||[]).map(z=>"số tồn "+z+" (chưa khai báo, không tính là 0)")].join(", "))}.`,
     "thieu-chua-mua":draft.length?`Đã có ${draft.map(L=>esc(L.no)).join(", ")} (nháp): chờ Admin xác nhận gửi NCC. Danh sách nháp chưa tính là đã đặt.`:"Đặt mua NVL còn thiếu.",
     "dang-mua":`Theo dõi NCC giao${eta.length?` (hẹn ${dmy(eta[0])})`:" · chưa có ngày về"}.`,
     "ve-mot-phan":`Chờ phần còn lại${eta.length?` (hẹn ${dmy(eta[eta.length-1])})`:""}${pend>1e-9?` · ${fmt1(pend)} đã giao đang chờ kiểm nhận, chưa tính là có`:""}.`,
@@ -1262,12 +1265,12 @@ function khtlLog(k,o){
 function khtlDetail(o,C,ed){
   const cp=NV.compete(N,S,o), held=Object.keys(NV.heldOf(N,o).kho||{}).length>0;
   return `<div class="scroll"><table class="t2 nvt"><thead><tr><th>NVL</th><th>ĐVT</th><th>Cần</th><th>Tồn kho</th><th>Đơn khác đã giữ</th><th>Khả dụng</th><th>Kế hoạch này đã giữ</th><th>Đang mua (đã gửi NCC)</th><th>Chờ kiểm</th><th>Đã nhận kho</th><th>Nhu cầu khác chưa giữ</th><th>Thiếu</th><th>Kết quả</th></tr></thead><tbody>
-    ${C.rows.map(r=>{ const c=cp[r.it.id]; return `<tr><td>${esc(r.it.name)}</td><td>${esc(r.unit)}</td><td class="num">${fmt1(r.need)}</td><td class="num">${fmt1(r.stock)}</td><td class="num">${fmt1(r.heldOthers)}</td><td class="num">${fmt1(r.available)}</td>
+    ${C.rows.map(r=>{ const c=cp[r.it.id]; return `<tr><td>${esc(r.it.name)}</td><td>${esc(r.unit)}</td><td class="num">${fmt1(r.need)}</td><td class="num">${r.decl===false?`<span class="bad" data-undecl>chưa khai báo</span>`:fmt1(r.stock)}</td><td class="num">${fmt1(r.heldOthers)}</td><td class="num">${fmt1(r.available)}</td>
       <td class="num">${fmt1(r.holdKho+r.holdXuong)}</td><td class="num">${r.buying>1e-9?fmt1(r.buying):"—"}</td><td class="num">${r.pending>1e-9?fmt1(r.pending):"—"}</td><td class="num">${r.gotOk>1e-9?fmt1(r.gotOk):"—"}</td>
       <td class="num">${c?`${fmt1(c.before+c.after)}<div class="muted small">${c.others.map(y=>esc(y.code)).join(", ")}</div>`:"—"}</td>
-      <td class="num">${r.status==="thieu"?`<b class="bad">${fmt1(r.short)}</b>`:r.status==="dang-ve"?`<span class="muted">${fmt1(r.gap)} chờ về</span>`:"0"}</td><td><span class="pill ${ROW_PILL[r.status]}">${NV.STATUS[r.status]}</span></td></tr>`; }).join("")||`<tr><td colspan="13" class="muted">Chưa tính được NVL nào.</td></tr>`}
+      <td class="num">${r.undecl?`<span class="bad">chưa xác định</span>`:r.status==="thieu"?`<b class="bad">${fmt1(r.short)}</b>`:r.status==="dang-ve"?`<span class="muted">${fmt1(r.gap)} chờ về</span>`:"0"}</td><td><span class="pill ${r.undecl?"p-mute":ROW_PILL[r.status]}">${r.undecl?"Chưa khai báo tồn":NV.STATUS[r.status]}</span></td></tr>`; }).join("")||`<tr><td colspan="13" class="muted">Chưa tính được NVL nào.</td></tr>`}
     </tbody></table></div>
-    ${C.missing.length||C.noRate.length?`<div class="ck-warn"><div class="bad">⚠ ${esc(nvlText(C))}</div></div>`:""}
+    ${C.missing.length||C.noRate.length||(C.noStock||[]).length?`<div class="ck-warn"><div class="bad">⚠ ${esc(nvlText(C))}</div></div>`:""}
     ${ed?`<div class="muted small" style="padding:4px 2px">Giữ / nhả bằng các nút phía trên. Giữ là thao tác riêng, phải xác nhận; lưu / kiểm tra lại kế hoạch không tự giữ.${held?"":" Kế hoạch chưa giữ NVL nào."}</div>`:""}`;
 }
 /* 02/11/2026 (anh duyệt): bảng gọn "NVL cần cho kế hoạch" trên thẻ KHTL — mỗi dòng NVL (mã / màu): Cần · Khả dụng · Đã giữ · Đang mua · Còn thiếu */
@@ -2499,9 +2502,9 @@ function chotChecks(o){
     G.forEach(([g,t])=>{ const rows=C.rows.filter(r=>nvlGrp(r.it.type||r.it.name)===g), miss=C.missing.filter(x=>nvlGrp(x)===g), nr=C.noRate.filter(x=>nvlGrp(x)===g);
       const th=rows.filter(r=>r.status==="thieu"), dv=rows.filter(r=>r.status==="dang-ve"), cg=rows.filter(r=>r.status==="du-chua-giu");
       const s=miss.length||nr.length||th.length?"no":!rows.length?"kt":dv.length||cg.length?"kt":"ok";
-      const d=[miss.length?"kho chưa có "+miss.join(", "):"", nr.length?"chưa có định mức "+nr.join(", "):"", ...th.map(r=>`thiếu ${r.it.name} ${fmt1(r.short)} ${r.unit}`), ...dv.map(r=>`${r.it.name} đang chờ hàng mua về`), ...cg.map(r=>`${r.it.name} đủ tồn, chưa giữ (giữ khi chốt)`)].filter(Boolean).join(" · ")
+      const d=[miss.length?"kho chưa có "+miss.join(", "):"", nr.length?"chưa có định mức "+nr.join(", "):"", ...th.map(r=>r.undecl?`${r.it.name} chưa khai báo tồn: chưa xác định được đủ / thiếu (không tính là 0)`:`thiếu ${r.it.name} ${fmt1(r.short)} ${r.unit}`), ...dv.map(r=>`${r.it.name} đang chờ hàng mua về`), ...cg.map(r=>`${r.it.name} đủ tồn, chưa giữ (giữ khi chốt)`)].filter(Boolean).join(" · ")
         ||(rows.length?rows.map(r=>`${r.it.name} ${fmt1(r.need)} ${r.unit} đã giữ / xuất đủ`).join(" · "):"không có NVL nhóm này trong định mức");
-      add("NVL gia công · "+t, s, d, s==="ok"?null:th.length||miss.length?{step:3, t:"Kiểm tra NVL / đặt mua"}:nr.length?{href:"nvl.html", t:"Khai định mức"}:{step:3, t:"Giữ NVL"}); R[R.length-1].nvl=true; });
+      add("NVL gia công · "+t, s, d, s==="ok"?null:th.length&&th.every(r=>r.undecl)&&!miss.length?{href:"nvl.html", t:"Khai báo tồn"}:th.length||miss.length?{step:3, t:"Kiểm tra NVL / đặt mua"}:nr.length?{href:"nvl.html", t:"Khai định mức"}:{step:3, t:"Giữ NVL"}); R[R.length-1].nvl=true; });
   } else add("NVL", "ok", k==="fob"?"FOB: xưởng tự lo NVL, không kiểm Vải · Bo · Nhãn sườn":`${(KINDS[k]||{t:""}).t}: không dùng NVL gia công`, null);
   if(o.adjust) add("Điều chỉnh số lượng", "no", "Đang điều chỉnh: Lưu hoặc Huỷ điều chỉnh trước khi chốt", {step:2, t:"Mở đơn"});
   /* CR-01: bỏ điều kiện chặn "Kế hoạch tương lai: size chưa có số Còn phải đặt chính thức" */

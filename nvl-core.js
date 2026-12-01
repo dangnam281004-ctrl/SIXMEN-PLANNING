@@ -12,6 +12,9 @@
   var DAY = 864e5;
   var GC = ["hoa", "mien"];
   var byCay = function(it){ return it.type === "Vải" && has(it.stockCay); };
+  /* Go-live 01/12/2026 (quản lý duyệt): dòng NVL chưa khai báo tồn (stock và stockCay đều trống) KHÔNG coi là tồn 0.
+     Kế hoạch cần tới tồn của dòng này → "chưa đủ dữ liệu" (không xác nhận đủ, không chốt thường, không tự đề nghị mua) */
+  var undecl = function(it){ return !has(it.stock) && !has(it.stockCay); };
   var stockOf = function(it){ return byCay(it) ? n(it.stockCay) : n(it.stock); };
   var unitOf = function(it){ return byCay(it) ? "cây" : it.unit; };
   var groupOf = function(it){ return it.type === "Vải" ? "vai" : /^bo\b/i.test(it.type || "") ? "bo" : "pl"; };
@@ -158,7 +161,7 @@
   /* Kiểm tra NVL của 1 đơn */
   function check(N, S, m, o){
     var on = orderNeeds(N, S, m, o), D = dates(N, o), bal = factoryBal(S, N), Hx = holds(S, o.id, N), H = heldOf(N, o), iss = issuedOf(N, o), rows = [];
-    var cov = poCoverage(N, S);
+    var cov = poCoverage(N, S), noStock = [];
     Object.keys(on.needs).forEach(function(id){
       var e = on.needs[id], it = e.it, need = e.q, stock = stockOf(it);
       var heldOthers = n(Hx.kho[id]), hk = n((H.kho || {})[id]), hx = n((H.xuong || {})[id]), is = n(iss[id]);
@@ -173,7 +176,7 @@
         gotOk:shareOf(LK, rest0, "R"),
         pending:shareOf(LK, rest0, "pend"),
         eta:LL.filter(function(L){ return LIST_OPEN.indexOf(L.status) >= 0; }).map(function(L){ return (L.lines || []).filter(function(l){ return l.item === id && lineLeft(l) + linePend(l) > 1e-9; }).map(function(l){ return l.eta || L.eta || null; }); }).reduce(function(a, b){ return a.concat(b); }, []),
-        requested:req, short:0, status:"du", propose:null};
+        requested:req, short:0, status:"du", propose:null, decl:!undecl(it)};
       if (gap <= 1e-9) row.status = "du";
       else if (free >= gap - 1e-9) row.status = "du-chua-giu";
       else {
@@ -187,10 +190,11 @@
           if (it.buy && n(it.buy.leadDays) && D.kho) row.orderBy = iso(dayMs(D.kho) - n(it.buy.leadDays) * DAY);
         }
       }
+      if (row.status === "thieu" && undecl(it)) { row.undecl = true; row.propose = null; row.orderBy = null; if (noStock.indexOf(it.name) < 0) noStock.push(it.name); }
       rows.push(row);
     });
-    var status = on.missing.length || on.noRate.length ? "thieu-du-lieu" : rows.some(function(r){ return r.status === "thieu" || r.status === "dang-ve"; }) ? "cho-nvl" : rows.every(function(r){ return r.status === "du"; }) ? "san-sang" : "chua-giu";
-    var C = {rows:rows, missing:on.missing, noRate:on.noRate, dates:D, status:status};
+    var status = on.missing.length || on.noRate.length || noStock.length ? "thieu-du-lieu" : rows.some(function(r){ return r.status === "thieu" || r.status === "dang-ve"; }) ? "cho-nvl" : rows.every(function(r){ return r.status === "du"; }) ? "san-sang" : "chua-giu";
+    var C = {rows:rows, missing:on.missing, noRate:on.noRate, noStock:noStock, dates:D, status:status};
     C.state = stateOf(C); C.risk = riskOf(C, o);
     return C;
   }
@@ -211,6 +215,7 @@
     if (!short.length) return out;
     if (!C.dates.need) out.push({lv:"warn", t:"Cần bổ sung ngày cần NVL (ngày giao NVL cho xưởng)"});
     short.forEach(function(r){
+      if (r.undecl){ out.push({lv:"crit", t:r.it.name + ": chưa khai báo tồn, chưa xác định được đủ / thiếu"}); return; }
       if (r.status === "thieu" && !r.lists.some(function(L){ return L.status !== "huy"; })) out.push({lv:"crit", t:r.it.name + ": thiếu " + fmtN(r.short || r.gap || 0) + " " + r.unit + ", chưa có danh sách đặt mua"});
       r.late.forEach(function(x){ out.push({lv:"crit", t:r.it.name + ": NVL về " + x.eta.split("-").reverse().slice(0, 2).join("/") + (x.late != null ? ", trễ " + x.late + " ngày so với ngày cần" : "")}); });
       r.noEta.forEach(function(x){ out.push({lv:"warn", t:r.it.name + ": " + (x.code || "đơn mua") + " chưa có ngày về"}); });
@@ -310,6 +315,10 @@
         (items[id] = items[id] || {it:e.it, src:[]}).src.push({id:s.id, code:s.code, model:s.model, next:!!s.next, need:e.q, rest:Math.max(0, e.q - h)});
       });
     });
+    /* Go-live 01/12/2026: NVL chưa khai báo tồn → không tính thiếu / không đề nghị mua; ghi vào "chưa đủ dữ liệu" theo từng nguồn còn cần */
+    Object.keys(items).forEach(function(id){ var x = items[id]; if (!undecl(x.it)) return;
+      x.src.forEach(function(s){ if (s.rest > 1e-9) missing.push({src:s, what:"chưa khai báo tồn " + x.it.name}); });
+      delete items[id]; });
     Object.keys(items).forEach(function(id){
       var x = items[id], it = x.it, free = Math.max(0, stockOf(it) - n(H.kho[id])), sup = supplyOf(N, it).reduce(function(a, p){ return a + p.left; }, 0), pool = free + sup;
       x.src.forEach(function(s){ var t = Math.min(pool, s.rest); pool -= t; s.short = s.rest - t; s.lists = listsFor(N, id, s.id).map(function(L){ return {id:L.id, no:L.no, code:L.code, status:L.status}; }); });

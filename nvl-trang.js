@@ -367,7 +367,7 @@ function renderOrders(W){
       <span class="pill ${NST_PILL[C.status]}">${NV.ORDER[C.status]}</span><a class="small" href="ke-hoach.html?m=${m}#b3">Kiểm tra NVL →</a></div>
       ${C.missing.length?`<div class="ord-l"><span class="short">Kho chưa có: ${esc(C.missing.join(", "))}</span></div>`:""}
       ${C.noRate.length?`<div class="ord-l"><span class="short">Chưa có định mức: ${esc(C.noRate.join(", "))}</span></div>`:""}
-      ${bad.map(r=>`<div class="ord-l"><span class="c">${esc(r.it.name)}</span><span class="muted num">cần ${fmt(r.need)} · đã giữ ${fmt(r.holdKho+r.holdXuong)} ${esc(r.unit)}</span><span class="${r.status==="thieu"?"short":""}">${NV.STATUS[r.status]}${r.status==="thieu"?" "+fmt(r.short)+" "+esc(r.unit):r.status==="dang-ve"?" · "+fmt(r.gap)+" "+esc(r.unit):""}</span></div>`).join("")}
+      ${bad.map(r=>`<div class="ord-l"><span class="c">${esc(r.it.name)}</span><span class="muted num">cần ${fmt(r.need)} · đã giữ ${fmt(r.holdKho+r.holdXuong)} ${esc(r.unit)}</span><span class="${r.status==="thieu"?"short":""}">${r.undecl?"Chưa khai báo tồn (không tính là 0)":NV.STATUS[r.status]}${r.undecl?"":r.status==="thieu"?" "+fmt(r.short)+" "+esc(r.unit):r.status==="dang-ve"?" · "+fmt(r.gap)+" "+esc(r.unit):""}</span></div>`).join("")}
       ${!bad.length&&!C.missing.length&&!C.noRate.length?`<div class="ord-l"><span class="okc">Đã giữ đủ NVL</span></div>`:""}
     </div>`;
   }).join(""):`<div class="panel" style="padding:24px;text-align:center;color:var(--muted)">Chưa có đơn gia công nào đang chờ NVL. Lên đơn Anh Hòa / Anh Miên ở trang Kế hoạch sản xuất.</div>`;

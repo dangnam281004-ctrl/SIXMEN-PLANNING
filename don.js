@@ -304,7 +304,7 @@
     var sub = xOf(o).name + " · " + qty + " áo · ";
     if (st === "du-chua-giu" || st === "da-giu") return Object.assign({sev:2, tag:"Đủ NVL — Chờ chốt", sub:sub + NV.PLAN_STATE[st] + " · kiểm tra lại số SIXMEN rồi chốt", btn:"Kiểm tra lại & Chốt"}, base);
     if (st === "thieu-chua-mua") return Object.assign({sev:2, tag:"Thiếu NVL — Chưa đặt mua", sub:sub + "thiếu " + shortTxt, btn:"Đặt mua NVL"}, base, {href:"dat-mua.html?m=" + m.key + "&khtl=" + encodeURIComponent(o.id)});
-    if (st === "chua-du-lieu") return Object.assign({sev:2, tag:"KHTL chưa đủ dữ liệu NVL", sub:sub + "bổ sung kho / định mức: " + C.missing.concat(C.noRate).join(", "), btn:"Mở kế hoạch"}, base);
+    if (st === "chua-du-lieu") return Object.assign({sev:2, tag:"KHTL chưa đủ dữ liệu NVL", sub:sub + "bổ sung kho / định mức / số tồn: " + C.missing.concat(C.noRate, (C.noStock || []).map(function(z){ return z + " (chưa khai báo tồn)"; })).join(", "), btn:"Mở kế hoạch"}, base);
     if (late.length) return Object.assign({sev:3, tag:"NCC trễ hẹn", sub:sub + NV.PLAN_STATE[st] + " · hẹn " + dm(late.sort()[0]) + ", chưa giao đủ", btn:"Mở kế hoạch"}, base);
     return Object.assign({sev:1, tag:NV.PLAN_STATE[st], sub:sub + (eta.length ? "NVL dự kiến về " + dm(eta.sort().pop()) : "chưa có ngày về"), btn:"Mở kế hoạch"}, base);
   }
