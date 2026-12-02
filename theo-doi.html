@@ -38,16 +38,28 @@ details.cfgd{font-size:12px;color:var(--ink2)} details.cfgd>summary{cursor:point
 .chips5{display:flex;flex-wrap:wrap;gap:3px;max-width:170px}
 .ic{display:inline-block;border-radius:99px;padding:0 7px;font-size:11px;font-weight:600;line-height:1.7;white-space:normal}
 .ic.r{background:var(--crit-bg,#fdecea);color:var(--crit,#c62828)}.ic.o{background:var(--warn-bg,#fff4e0);color:var(--warn,#b26a00)}.ic.g{background:var(--line);color:var(--ink2)}
+/* UI-12 (Giai đoạn B): thanh bộ lọc · 6 ô 1 hàng · bảng vừa 1280–1440px */
+.fbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;padding:12px 14px}
+.fl{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:600}
+.fl select.field,.fl input.field{min-width:130px;padding:5px 8px} .fl.grow{flex:1;min-width:220px} .fl.grow input{width:100%}
+.fl.ck{flex-direction:row;align-items:center;gap:6px;color:var(--ink2);padding-bottom:6px}
+.seg{display:flex} .seg button{border:1px solid var(--line);background:var(--surface);padding:6px 12px;font:inherit;font-size:12.5px;font-weight:600;color:var(--ink2);cursor:pointer;margin-left:-1px}
+.seg button:first-child{border-radius:99px 0 0 99px;margin-left:0} .seg button:last-child{border-radius:0 99px 99px 0}
+.seg button[aria-pressed=true]{background:var(--ink,#1f2937);border-color:var(--ink,#1f2937);color:#fff}
+.btn.sm{padding:3px 9px;font-size:12px}
+#tiles .ux-kpi .d{font-size:11px}
+@media (max-width:1200px){#tiles{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
 </style>
 </head>
 <body>
 <div class="app">
   <aside class="side"><div class="brand"><span class="logo">S</span><div><b>SIXMEN</b><small>Planning sản xuất</small></div></div><nav class="nav" aria-label="Điều hướng"></nav><div class="side-foot"></div></aside>
   <div class="col">
-    <header class="topbar"><button class="menu-btn" id="menuBtn" aria-label="Mở menu">☰</button><div class="tt"><b>Quản lý đơn</b><small>Mọi đơn đã lên: hẹn giao, gọi xưởng, nhận hàng · Chứng từ · Vướng mắc · bấm vào đơn để xem chi tiết</small></div></header>
+    <header class="topbar"><button class="menu-btn" id="menuBtn" aria-label="Mở menu">☰</button><div class="tt"><b>Quản lý đơn sản xuất</b><small>Không gian thực thi của nhân viên · quản lý dùng để giám sát · bấm vào đơn để xem chi tiết</small></div></header>
     <div class="content">
       <div class="tiles" id="tiles"></div>
-      <div class="bar"><div class="tabs" id="tabs"></div><div class="cfg" id="cfg"></div></div>
+      <div class="bar"><div class="tabs" id="tabs" style="flex:1"></div></div>
+      <div class="panel fbar" id="fbar"></div>
       <div id="bgBar"></div>
       <div class="panel" id="list"></div>
       <div id="xv" hidden></div>
@@ -56,81 +68,86 @@ details.cfgd{font-size:12px;color:var(--ink2)} details.cfgd>summary{cursor:point
 </div>
 <script>
 const $=s=>document.querySelector(s), esc=Khung.esc, fmt=Don.fmt, dm=Don.dm;
-/* Bộ lọc (anh duyệt 26/10): Chờ NVL · Sẵn sàng triển khai · Đang sản xuất · Sắp giao / Trễ hạn · Hoàn tất (+ Bản nháp, Đã huỷ, Tất cả).
-   Trạng thái thực hiện và trạng thái NVL độc lập: đơn đang may vẫn hiện ở Chờ NVL nếu còn thiếu NVL */
-const OLDV={run:"dang-sx", pending:"nhap", arrived:"hoan-tat", cancelled:"huy"};
-let view=(()=>{ try { const v=localStorage.getItem("_ui_don_view")||"dang-sx"; return OLDV[v]==null?(v==="ct"||v==="vm"?"dang-sx":v):OLDV[v]; } catch(e){ return "dang-sx"; } })();
-/* V5.4 Đợt 2 (Q13): Chứng từ, Vướng mắc thành bộ lọc của Quản lý đơn. Link cũ chung-tu.html / vuong-mac.html chuyển về ?f=chung-tu / ?f=vuong-mac */
-try { const f0=new URLSearchParams(location.search).get("f"); if(f0==="chung-tu") view="ct"; else if(f0==="vuong-mac") view="vm"; } catch(e){}
+/* ===== UI-12 Danh sách đơn sản xuất (Giai đoạn B 02/12/2026, prototype bản 2) =====
+   6 nhóm công việc (mỗi đơn đúng 1 bước thực thi; "Cần xử lý" là nhóm lọc riêng) · Xem thêm: Đang mở / Hoàn thiện hồ sơ / Hoàn thành / Tất cả
+   Bộ lọc: Phạm vi (Công việc của tôi / Tất cả theo quyền) · mã SP / PO · loại hình · xưởng · người thực hiện · khoảng thời gian · chỉ đơn trễ hạn.
+   Số liệu, trạng thái, quyền: giữ nguyên (Don.phase / Don.issues / Don.nextTask). Không thêm trạng thái */
+const OLDV={run:"dang-sx", pending:"nhap", arrived:"hoan-tat", cancelled:"huy", "ban-giao":"can-xu-ly", "cho-nvl":"san-sang", "sap-giao":"open"};
+let view=(()=>{ try { const v=localStorage.getItem("_ui_don_view2")||"open"; return OLDV[v]||v; } catch(e){ return "open"; } })();
+try { const f0=new URLSearchParams(location.search).get("f"); if(f0==="chung-tu") view="ct"; else if(f0==="vuong-mac") view="vm"; else if(f0&&f0!=="") { const g=OLDV[f0]||f0; if(["cho-nhan","cho-po","cho-qlvh","san-sang","dang-sx","can-xu-ly","open","chung-tu","hoan-tat","all","nhap","huy"].includes(g)) view=g; } } catch(e){}
 const XV={ct:"Chứng từ & bàn giao hồ sơ", vm:"Vướng mắc"};
+const isStaff=()=>!!Khung.me&&Khung.me.role==="staff"&&!Khung.isQlsx();
+let FL=(()=>{ let o={}; try { o=JSON.parse(localStorage.getItem("_ui_don_f"))||{}; } catch(e){} return {sc:o.sc||(isStaff()?"mine":"all"), q:"", lh:o.lh||"", xw:o.xw||"", nv:o.nv||"", tp:o.tp||"", tre:!!o.tre}; })();
+const saveFL=()=>{ try { localStorage.setItem("_ui_don_f",JSON.stringify({sc:FL.sc, lh:FL.lh, xw:FL.xw, nv:FL.nv, tp:FL.tp, tre:FL.tre})); } catch(e){} };
+const KT=o=>Don.kindOf(o);
 function render(){
   const S=Don.readS(); SoLuong.mark(S);
-  const t=Don.today(), c=Don.cfgOf(S), all=Don.all(S).filter(x=>!Don.isPlan(x.o));   // kế hoạch tương lai chưa chốt: xem ở Kế hoạch › Kế hoạch tương lai
-  all.forEach(x=>{ x.ph=Don.phase(x.o); x.nv=x.o.closed&&!x.o.cancelled&&!x.o.arrived?Don.nvlOf(x.o,S,x.m.key):(x.o.type||Don.XUONG[x.o.xuong].type!=="GC"?{state:"khong-can"}:null); });
-  const open=x=>x.o.closed&&!x.o.cancelled&&!x.o.arrived;
+  const t=Don.today(), c=Don.cfgOf(S), ALL=Don.all(S).filter(x=>!Don.isPlan(x.o));   // KHTL chưa chốt: xem ở Kế hoạch
+  ALL.forEach(x=>{ x.ph=Don.phase(x.o); x.st=Don.stepUI(x.o); x.nv=x.o.closed&&!x.o.cancelled&&!x.o.arrived?Don.nvlOf(x.o,S,x.m.key):(x.o.type||Don.XUONG[x.o.xuong].type!=="GC"?{state:"khong-can"}:null); });
+  const open=x=>x.o.closed&&!x.o.cancelled&&!x.o.doneAt;
+  const late=x=>open(x)&&!x.o.arrived&&!!x.o.dueDate&&x.o.dueDate<t;
+  const exc=x=>!!x.o.chotOverride&&!x.o.sentAt&&!x.o.arrived&&!x.o.cancelled&&x.nv&&x.nv.state!=="du"&&x.nv.state!=="khong-can";
+  const needQL=x=>x.ph==="chua-bg"||x.ph==="tra-lai"||(open(x)&&Don.openIssues(x.o).length>0)||exc(x);
   const F={
-    "cho-nvl":x=>open(x)&&x.nv&&x.nv.state!=="du"&&x.nv.state!=="khong-can",
-    "ban-giao":x=>Don.BGP.includes(x.ph),   // V5.3: đã chốt chưa bàn giao · chờ tiếp nhận · bị trả lại
-    "cho-qlvh":x=>x.ph==="cho-po"||x.ph==="cho-qlvh",   // V3: đã chốt, chờ nhập mã PO / chờ QLVH duyệt
-    /* CR04 P1-02: Sẵn sàng = đủ NVL, chưa gửi xưởng; Đang sản xuất = đã gửi xưởng / đang giao (2 ô không còn đếm trùng 1 đơn) */
-    "san-sang":x=>(x.ph==="da-chot"||x.ph==="cho-trien-khai"||Don.waitSend(x.o))&&x.nv&&(x.nv.state==="du"||x.nv.state==="khong-can"),
-    "dang-sx":x=>Don.running(x.o),
-    "sap-giao":x=>open(x)&&x.o.dueDate&&Don.diff(t,x.o.dueDate)<=3,
-    "chung-tu":x=>(x.ph==="giao-mot-phan"||x.ph==="giao-du")&&!x.o.doneAt&&SoLuong.validReceipts(x.o).length>0,
-    "hoan-tat":x=>x.ph==="hoan-tat", "nhap":x=>x.ph==="nhap", "huy":x=>x.ph==="huy", "all":()=>true};
-  const by=k=>all.filter(F[k]), T=Don.tasks(S), late=all.filter(x=>open(x)&&x.o.dueDate&&x.o.dueDate<t).length, calls=T.filter(x=>x.call).length;
-  const run=by("dang-sx");
-  $("#tiles").innerHTML=[
-    {k:"ban-giao", v:by("ban-giao").length, l:"Chờ bàn giao / tiếp nhận", d:"đã chốt, chưa được người thực thi tiếp nhận", c:by("ban-giao").length?"var(--warn)":"var(--ink)"},
-    {k:"cho-qlvh", v:by("cho-qlvh").length, l:"Chờ PO / QLVH duyệt", d:"đã chốt, chưa xác nhận QLVH đã duyệt", c:by("cho-qlvh").length?"var(--warn)":"var(--ink)"},
-    {k:"cho-nvl", v:by("cho-nvl").length, l:"Chờ NVL", d:"đã chốt, NVL chưa đủ", c:by("cho-nvl").length?"var(--crit)":"var(--ok)"},
-    {k:"san-sang", v:by("san-sang").length, l:"Sẵn sàng · chờ gửi xưởng", d:"đủ NVL, đã duyệt / đã chốt · chưa gửi xưởng", c:"var(--info,#1f5fae)"},
-    {k:"dang-sx", v:run.length, l:"Đang sản xuất", d:`đã gửi xưởng · ${fmt(run.reduce((a,x)=>a+Don.orderQty(x.o,S),0))} sản phẩm · ${calls} cuộc gọi cần làm`},
-    {k:"sap-giao", v:by("sap-giao").length, l:"Sắp giao / Trễ hạn", d:late?`${late} đơn trễ hẹn`:"hẹn giao ≤ 3 ngày", c:late?"var(--crit)":by("sap-giao").length?"var(--warn)":"var(--ink)"},
-    {k:"chung-tu", v:by("chung-tu").length, l:"Chờ chứng từ / bàn giao", d:"xưởng đã giao, hồ sơ chưa xong", c:by("chung-tu").length?"var(--warn)":"var(--ink)"},
-    {k:"hoan-tat", v:by("hoan-tat").length, l:"Hoàn tất Planning", d:"đã bàn giao hồ sơ", c:"var(--ok)"}
-  ].map(x=>{ /* UX V5: ô có số bấm lọc đúng danh sách (số trên ô = số dòng), ô = 0 không bấm; màu theo 5 nhóm chung */
-    const tone={"ban-giao":"o","cho-qlvh":"o","cho-nvl":"r","san-sang":"b","dang-sx":"b","sap-giao":late?"r":"o","chung-tu":"o","hoan-tat":"k"}[x.k]||"b", inner=`<span class="v num">${x.v}</span><span class="l">${x.l}</span><span class="d">${x.d}</span>`;
-    return x.v||view===x.k?`<button type="button" class="ux-kpi tone-${tone}${view===x.k?" on":""}" data-view="${x.k}" aria-pressed="${view===x.k}" style="--c:var(--ux-${tone})">${inner}</button>`:`<div class="ux-kpi zero">${inner}</div>`; }).join("");
-  $("#tiles").className="ux-kpis";
-  /* UX-2: 7 ô số ở trên là bộ lọc chính; hàng tab chỉ còn các mục không có ô (bỏ trùng) */
-  const V=[["nhap","Bản nháp"],["huy","Đã huỷ"],["all","Tất cả"]];
+    "cho-nhan":x=>x.ph==="cho-nhan",
+    "cho-po":x=>x.ph==="cho-po",
+    "cho-qlvh":x=>x.ph==="cho-qlvh",
+    "san-sang":x=>open(x)&&!x.o.arrived&&x.st.k==="gui",   // Chờ gửi xưởng: QLVH đã duyệt (hoặc đơn trước V3 đã chốt), chưa gửi
+    "dang-sx":x=>Don.running(x.o)||x.ph==="cho-trien-khai",   // đã gửi xưởng, chưa chốt giao nhận (không giao nhau với Chờ gửi xưởng)
+    "can-xu-ly":needQL,
+    "open":open, "chung-tu":x=>x.ph==="giao-du", "hoan-tat":x=>x.ph==="hoan-tat", "nhap":x=>x.ph==="nhap", "huy":x=>x.ph==="huy", "all":()=>true};
+  /* Phạm vi + bộ lọc áp cho mọi ô (số trên ô = số dòng khi bấm) */
+  const me=Khung.me&&Khung.me.id, q=Khung.norm(FL.q||"");
+  const inTp=x=>{ if(!FL.tp) return true; const o=x.o;
+    if(FL.tp==="chot7") return !!o.closed&&Don.diff(o.closed,t)<=7; if(FL.tp==="chot30") return !!o.closed&&Don.diff(o.closed,t)<=30;
+    if(FL.tp==="thang") return !!o.closed&&o.closed.slice(0,7)===t.slice(0,7); if(FL.tp==="han7") return !!o.dueDate&&!o.arrived&&Don.diff(t,o.dueDate)<=7; return true; };
+  const pass=x=>(FL.sc!=="mine"||Don.isMyExec(x.o)||(Khung.canEdit(x.m.key)&&needQL(x)))
+    &&(!q||Khung.norm([x.m.name,x.m.code,Don.label(x.o,x.m),Don.po1(x.o),Don.po2(x.o),Don.xOf(x.o).name].join(" ")).includes(q))
+    &&(!FL.lh||KT(x.o)===FL.lh)&&(!FL.xw||Don.xOf(x.o).name===FL.xw)&&(!FL.nv||(Don.execOf(x.o)||"-")===FL.nv)&&inTp(x)&&(!FL.tre||late(x));
+  const all=ALL.filter(pass), by=k=>all.filter(F[k]);
+  const T6=[["cho-nhan","Chờ tiếp nhận","đã bàn giao, nhân viên chưa nhận","g"],["cho-po","Chờ tạo PO","chưa đủ 2 mã PO trên ERP","o"],["cho-qlvh","Chờ QLVH duyệt","đã/ chưa báo QLVH","o"],
+    ["san-sang","Chờ gửi xưởng","PO đã duyệt, chưa gửi","o"],["dang-sx","Đang sản xuất","đã gửi xưởng, chưa giao xong","b"],["can-xu-ly","Cần xử lý","chưa bàn giao · trả lại · vướng mắc · ngoại lệ thiếu NVL","r"]];
+  $("#tiles").className="ux-kpis"; $("#tiles").style.gridTemplateColumns="repeat(6,minmax(0,1fr))";
+  $("#tiles").innerHTML=T6.map(([k,l,d,tone])=>{ const v=by(k).length, inner=`<span class="v num">${v}</span><span class="l">${l}</span><span class="d">${d}</span>`;
+    return v||view===k?`<button type="button" class="ux-kpi tone-${k==="can-xu-ly"&&v?"r":tone}${view===k?" on":""}" data-view="${k}" aria-pressed="${view===k}" style="--c:var(--ux-${k==="can-xu-ly"&&v?"r":tone})">${inner}</button>`:`<div class="ux-kpi zero" data-view0="${k}">${inner}</div>`; }).join("");
   let NN={}; try { NN=JSON.parse(localStorage.getItem("nvl-v3"))||{}; } catch(e){}
   const nCt=ctSx(S).length+ctNvl(NN).length, nVm=vmItems(S,NN).filter(x=>vmSt(x.v)!=="xong").length;
-  $("#tabs").innerHTML=`<span class="muted small" style="align-self:center;margin-right:8px">Xem thêm:</span>`+V.map(([k,l])=>`<button class="tab" data-view="${k}" aria-pressed="${view===k}">${l} (${by(k).length})</button>`).join("")
-    +`<span class="ux-sep" style="margin:0 6px"></span><button class="tab" data-view="ct" aria-pressed="${view==="ct"}" style="border-radius:7px 0 0 7px">Chứng từ (${nCt})</button><button class="tab" data-view="vm" aria-pressed="${view==="vm"}" style="border-radius:0 7px 7px 0">Vướng mắc (${nVm})</button>`;
-  if(XV[view]){ $("#list").hidden=true; $("#xv").hidden=false; $("#bgBar").innerHTML=""; if(view==="ct") renderCt(S,NN); else renderVm(S,NN); return; }
-  $("#list").hidden=false; $("#xv").hidden=true; $("#xv").innerHTML="";
-  $("#cfg").innerHTML=`<details class="cfgd"${cfgOpen?" open":""}><summary>Cài đặt nhắc gọi xưởng: mỗi ${c.every} ngày · xác nhận trước ${c.confirm} ngày${Khung.isAdmin()?"":" (Admin cài đặt)"}</summary><div class="cfg" style="margin-top:6px">Gọi hỏi tình hình mỗi <input class="field num" data-cfg="every" value="${c.every}" inputmode="numeric"${Khung.isAdmin()?"":" disabled"}> ngày · gọi xác nhận trước ngày giao <input class="field num" data-cfg="confirm" value="${c.confirm}" inputmode="numeric"${Khung.isAdmin()?"":" disabled"}> ngày</div></details>`;
-  /* UX V5: 5 nhóm trạng thái chung (Chưa bắt đầu / Đang xử lý / Cần hành động / Quá hạn / Hoàn tất) — lọc thêm trong mục đang xem; cần xử lý lên trước */
-  const base=(F[view]?by(view):all); base.forEach(x=>{ x.cat=Don.uxCat(x.o,S,x.m.key); });
-  const CK=["qua-han","can","dang","chua","xong","huy"], catN=k=>base.filter(x=>x.cat.k===k).length;
-  if(catF&&!catN(catF)) catF="";
-  $("#tabs").innerHTML+=`<span class="ux-sep" style="margin:0 6px"></span><span class="ux-chips">${CK.filter(k=>catN(k)).map(k=>`<button type="button" class="ux-chip${k==="qua-han"?" t-r":k==="can"?" t-o":""}${catF===k?" on":""}" data-cat="${k}"><span class="ux-b plain ux-t-${Don.UXCAT[k][1]}">${Don.UXCAT[k][0]}</span> <span class="n">${catN(k)}</span></button>`).join("")}</span>`;
-  /* V5.4 Đợt 1: xếp theo Q8 (Quá hạn → Bị trả lại → Thiếu NVL → Thiếu PO → Vướng mắc → Thiếu chứng từ), cùng thứ tự với Tổng quan / Công việc của tôi */
-  const list=Don.prioSort(base.filter(x=>!catF||x.cat.k===catF).slice(),S);
-  const TONE={"p-mute":"g","p-info":"b","p-warn":"o","p-run":"b","p-ok":"k","p-bad":"r"};
-  /* UX-1: cột Tiến trình (8 bước) + Hành động luôn hiện, gọn để không phải cuộn ngang ở màn 1366–1440px. Số liệu / trạng thái giữ nguyên */
-  /* CR04 P1-04 (quản lý duyệt 25/11/2026): tách cột Sản phẩm · loại hình · xưởng · số lượng và Người thực thi; tiến trình gộp dưới trạng thái để vẫn vừa màn 1366 */
-  const KT=o=>o.type==="theu"?"Thêu thành phẩm":o.type==="phoi"?"Áo phôi":o.type?Don.typeLabel(o):Don.XUONG[o.xuong].type==="GC"?"Gia công":Don.XUONG[o.xuong].type==="FOB"?"FOB":"—";
-  $("#list").innerHTML=list.length?`<table class="t" style="table-layout:auto"><thead><tr><th>Mã đơn</th><th>Sản phẩm · loại hình · xưởng</th><th>Người thực thi</th><th>Trạng thái chính · tiến trình</th><th>Vấn đề / cảnh báo</th><th class="r">Đã giao / đặt</th><th>Hẹn giao</th><th>Việc tiếp theo</th><th class="r">Hành động</th></tr></thead><tbody>
-    ${list.map(({m,o,ph,nv,cat,iss})=>{ const r=SoLuong.receiptInfo(o,S.perRoll||65), st=Don.statusOf(o,S), nt=Don.nextTask(o,S,m.key), href=`don-hang.html?id=${encodeURIComponent(o.id)}`, sp=Don.steps(o,S), act=Don.stepAction(o,m.key,S), can=Khung.canEdit(m.key);
-      const worst=nv&&nv.rows?nv.rows.filter(z=>z.status!=="du").sort((a,b)=>(b.short||b.gap||0)-(a.short||a.gap||0))[0]:null;
-      const eta=nv&&nv.rows?nv.rows.flatMap(z=>z.eta||[]).filter(Boolean).sort().pop():null;
-      const nvTxt=nv&&!o.doneAt&&!o.arrived&&nv.state!=="khong-can"?`<div class="sub"><span class="pill ${NV.STATE_PILL[nv.state]}" style="font-size:10.5px">NVL: ${NV.STATE[nv.state]}</span>${worst?` ${esc(worst.it.name)}${worst.short||worst.gap?" thiếu "+NV.fmt(worst.short||worst.gap):""}${eta?" · về "+dm(eta):""}`:""}${nv.risk&&nv.risk.length?` <span style="color:${nv.risk.some(z=>z.lv==="crit")?"var(--crit)":"var(--warn)"}" title="${esc(nv.risk.map(z=>z.t).join("\n"))}">⚠ nguy cơ trễ</span>`:""}</div>`:"";
-      const ds=Don.docState(o);
-      const bgOk=(ph==="chua-bg"||ph==="tra-lai")&&can, sk=m.key+"|"+o.id;
-      return `<tr class="row" data-href="${href}"><td>${bgOk?`<input type="checkbox" data-bgsel="${esc(sk)}"${BSEL.has(sk)?" checked":""} aria-label="Chọn để bàn giao" style="margin-right:6px">`:""}<a class="code" href="${href}" style="word-break:break-all">${esc(Don.label(o,m))}</a>${Don.poTxt(o)?`<div class="sub" title="${esc(Don.poTxt(o))}">${Don.poFull(o)?"đủ 2 mã PO":"1/2 mã PO"}${o.qlvh?" · ✓ QLVH đã duyệt":""}</div>`:""}</td>
-        <td data-sp><b>${esc(m.name)}</b><div class="sub" data-kt>${esc(KT(o))} · ${esc(Don.xOf(o).name)} · ${fmt(r.total)} ${esc(Khung.unitOf(m.key))}</div></td>
-        <td data-ex>${o.exec?esc(Don.execTxt(o)):`<span class="muted">Chưa bàn giao</span>`}<div class="sub">phụ trách mã: ${esc(Khung.userName(m.owner))}</div></td>
-        <td><span class="ux-b ${TONE[Don.PHASE_PILL[ph]]||"g"}" data-main="${ph}">${esc(Don.phaseText(o))}</span>${(ph==="dang-sx"||ph==="giao-mot-phan")&&st.text!==Don.phaseText(o)?`<div class="sub">${esc(st.text)}</div>`:""}${ds.receipts&&!o.doneAt?`<div class="sub">${esc(ds.label)}</div>`:""}${nvTxt}
-          ${sp?`<div style="margin-top:4px"><span class="dots" title="${esc(sp.list.map(z=>(z.cls.startsWith("d")?"✓ ":z.cls.startsWith("c")?"▶ ":"· ")+z.t).join("\n"))}">${sp.list.map(z=>`<i class="${z.cls}"></i>`).join("")}</span> <span class="sub">${sp.cur?esc(sp.cur.t):"Hoàn tất"}</span></div>`:""}</td>
-        <td style="max-width:220px"><span class="chips5">${(iss||[]).length?iss.map(i=>`<span class="ic ${i.tone}" data-ik="${i.k}" title="${esc(i.cause||"")}">${esc(i.t)}</span>`).join(""):`<span class="sub">—</span>`}</span></td>
-        <td class="r num" style="white-space:nowrap"><b>${fmt(r.got)}</b> / ${fmt(r.total)}<div><span class="prog" style="margin:3px 0 0"><i style="width:${r.total?Math.min(100,Math.round(r.got/r.total*100)):0}%"></i></span></div></td>
-        <td style="white-space:nowrap">${dm(o.dueDate)}</td>
-        <td class="nx${nt&&nt.due?" due":""}" style="max-width:170px">${nt?esc(nt.label):"—"}</td>
-        <td class="r"><a class="btn${act.main&&can?" primary":" ghost"}" href="${can?act.href:href}">${esc(can?act.label:"Xem")}</a></td></tr>`; }).join("")}
-    </tbody></table>`:`<div class="empty">Không có đơn nào ở mục này.</div>`;
+  const X=[["open","Đang mở"],["chung-tu","Hoàn thiện hồ sơ"],["hoan-tat","Hoàn thành"],["all","Tất cả"]];
+  $("#tabs").innerHTML=`<span class="muted small" style="align-self:center;margin-right:8px">Xem thêm:</span><span class="ux-chips">${X.map(([k,l])=>`<button type="button" class="ux-chip${view===k?" on":""}" data-view="${k}" aria-pressed="${view===k}">${l} <span class="n v">${by(k).length}</span></button>`).join("")}</span>
+    <span class="ux-sep" style="margin:0 6px"></span><button class="tab" data-view="ct" aria-pressed="${view==="ct"}" style="border-radius:7px 0 0 7px">Chứng từ (${nCt})</button><button class="tab" data-view="vm" aria-pressed="${view==="vm"}" style="border-radius:0 7px 7px 0">Vướng mắc (${nVm})</button>
+    <span class="ux-sep" style="margin:0 6px"></span><button class="tab" data-view="nhap" aria-pressed="${view==="nhap"}" style="border-radius:7px 0 0 7px">Bản nháp (${by("nhap").length})</button><button class="tab" data-view="huy" aria-pressed="${view==="huy"}" style="border-radius:0 7px 7px 0">Đã huỷ (${by("huy").length})</button>
+    <span class="muted small" style="margin-left:auto;align-self:center">Mỗi đơn chỉ nằm ở một bước. "Cần xử lý" là nhóm lọc riêng, đơn vẫn giữ bước thực thi của nó.</span>`;
+  if(XV[view]){ $("#list").hidden=true; $("#fbar").hidden=true; $("#xv").hidden=false; $("#bgBar").innerHTML=""; if(view==="ct") renderCt(S,NN); else renderVm(S,NN); return; }
+  $("#list").hidden=false; $("#fbar").hidden=false; $("#xv").hidden=true; $("#xv").innerHTML="";
+  /* Bộ lọc */
+  const uniq=a=>[...new Set(a)].filter(Boolean).sort((a,b)=>a.localeCompare(b,"vi"));
+  const xws=uniq(ALL.map(x=>Don.xOf(x.o).name)), nvs=uniq(ALL.map(x=>Don.execOf(x.o)));
+  const sel=(k,opts,lbl)=>`<label class="fl"><span>${lbl}</span><select class="field" data-fl="${k}"><option value="">Tất cả</option>${opts.map(([v,t])=>`<option value="${esc(v)}"${FL[k]===v?" selected":""}>${esc(t)}</option>`).join("")}</select></label>`;
+  if(!$("#fbar").dataset.built||$("#fbar").dataset.sig!==xws.join("|")+nvs.join("|")+FL.sc){
+    $("#fbar").innerHTML=`<div class="fl"><span>Phạm vi</span><div class="seg"><button type="button" data-sc="mine" aria-pressed="${FL.sc==="mine"}">Công việc của tôi</button><button type="button" data-sc="all" aria-pressed="${FL.sc==="all"}">Tất cả đơn theo quyền</button></div></div>
+      <label class="fl grow"><span>Mã sản phẩm / mã PO</span><input class="field" id="fq" type="search" placeholder="VD: Galio, PO 2411_VK_AHH…" value="${esc(FL.q)}" autocomplete="off"></label>
+      ${sel("lh",["Gia công","FOB","Thêu thành phẩm","Áo phôi"].map(v=>[v,v]),"Loại hình")}${sel("xw",xws.map(v=>[v,v]),"Xưởng")}${sel("nv",nvs.map(v=>[v,Khung.userName(v)]).concat([["-","Chưa bàn giao"]]),"Người thực hiện")}
+      ${sel("tp",[["chot7","Chốt trong 7 ngày"],["chot30","Chốt trong 30 ngày"],["thang","Chốt trong tháng này"],["han7","Hạn giao trong 7 ngày tới"]],"Khoảng thời gian")}
+      <label class="fl ck"><input type="checkbox" data-tre${FL.tre?" checked":""}> Chỉ đơn trễ hạn</label>
+      <details class="cfgd"${cfgOpen?" open":""}><summary>Nhắc gọi xưởng: mỗi ${c.every} ngày · xác nhận trước ${c.confirm} ngày${Khung.isAdmin()?"":" (Admin cài đặt)"}</summary><div class="cfg" style="margin-top:6px">Gọi hỏi tình hình mỗi <input class="field num" data-cfg="every" value="${c.every}" inputmode="numeric"${Khung.isAdmin()?"":" disabled"}> ngày · gọi xác nhận trước ngày giao <input class="field num" data-cfg="confirm" value="${c.confirm}" inputmode="numeric"${Khung.isAdmin()?"":" disabled"}> ngày</div></details>`;
+    $("#fbar").dataset.built="1"; $("#fbar").dataset.sig=xws.join("|")+nvs.join("|")+FL.sc; }
+  /* Danh sách: xếp theo Q8 (Quá hạn → Bị trả lại → Thiếu NVL → Thiếu PO → Vướng mắc → Thiếu chứng từ), như Tổng quan */
+  const list=Don.prioSort(by(F[view]?view:"open").slice(),S);
+  const TONE={g:"g",b:"b",o:"o",r:"r",k:"k"};
+  $("#list").innerHTML=list.length?`<table class="t" style="table-layout:auto"><thead><tr><th>Mã SP · PO 2</th><th>Loại hình · Xưởng · NV</th><th class="r">SL</th><th>Bước thực thi</th><th>Tiến độ</th><th>Ngày giao</th><th>Cảnh báo</th><th>Hành động tiếp theo</th></tr></thead><tbody>
+    ${list.map(({m,o,ph,st,iss})=>{ const href=`don-hang.html?id=${encodeURIComponent(o.id)}`, nt=Don.nextTask(o,S,m.key), act=Don.stepAction(o,m.key,S), can=Khung.canEdit(m.key)||(Don.isMyExec(o)&&Don.execReady(o)), pg=Don.progUI(o,S), rs=Don.respUI(o,m);
+      const bgOk=(ph==="chua-bg"||ph==="tra-lai")&&Khung.canEdit(m.key), sk=m.key+"|"+o.id, p2=Don.po2(o), p1old=!p2&&Don.poOld(o)&&Don.po1(o);
+      const lt=late({o}), df=Don.dueFirstOf(o), I=iss||[];
+      return `<tr class="row" data-href="${href}" data-oid="${esc(o.id)}"><td>${bgOk?`<input type="checkbox" data-bgsel="${esc(sk)}"${BSEL.has(sk)?" checked":""} aria-label="Chọn để bàn giao" style="margin-right:6px">`:""}<a class="code" href="${href}">${esc(m.name)}</a>
+          <div class="sub" data-po2>${p2?`PO ${esc(p2)}`:p1old?`PO ${esc(p1old)}`:`<span class="ux-b g">Chưa có PO 2</span>`}</div></td>
+        <td data-kt>${esc(KT(o))}<div class="sub">${esc(Don.xOf(o).name)}</div><div class="sub" data-ex>${o.exec?"NV: "+esc(Don.execTxt(o)):`<span class="muted">Chưa bàn giao</span>`}</div></td>
+        <td class="r num"><b>${fmt(Don.orderQty(o,S))}</b></td>
+        <td><span class="ux-b ${TONE[st.tone]}" data-main="${ph}">${esc(st.t)}</span>${o.chotOverride&&!o.arrived&&!o.cancelled?`<div style="margin-top:3px"><span class="ux-b r" data-exc>Chốt ngoại lệ</span></div>`:""}</td>
+        <td class="small" style="min-width:120px">${esc(pg.t)}${pg.bar?`<div><span class="prog"><i style="width:${pg.total?Math.min(100,Math.round(pg.got/pg.total*100)):0}%"></i></span><span class="sub">${fmt(pg.got)}/${fmt(pg.total)}</span></div>`:""}</td>
+        <td style="white-space:nowrap">${o.dueDate?`<b style="${lt?"color:var(--crit)":""}">${dm(o.dueDate)}</b>`:`<span class="muted">—</span>`}${df&&df!==o.dueDate?`<div class="sub">gốc ${dm(df)}</div>`:""}</td>
+        <td style="max-width:200px"><span class="chips5">${I.length?I.slice(0,2).map(i=>`<span class="ic ${i.tone}" data-ik="${i.k}" title="${esc(i.cause||"")}">${esc(i.t)}</span>`).join("")+(I.length>2?`<span class="ic g" title="${esc(I.slice(2).map(i=>i.t).join(" · "))}">+${I.length-2}</span>`:""):`<span class="sub">—</span>`}</span></td>
+        <td style="max-width:230px"><div class="nx${nt&&nt.due?" due":""}">${nt?esc(nt.label):"—"}</div><div class="sub">Phụ trách: ${esc(rs.t)}</div>${can&&act&&act.main?`<a class="btn primary sm" href="${act.href}" style="margin-top:4px">${esc(act.label)}</a>`:""}</td></tr>`; }).join("")}
+    </tbody></table>`:`<div class="empty" id="emptyList"><b>Không có đơn ở nhóm này</b><div class="muted small" style="margin:4px 0 8px">${FL.sc==="mine"?"Chưa có đơn nào được giao cho bạn ở bước này. ":""}Thử chọn nhóm khác hoặc xoá bộ lọc.</div><button type="button" class="btn ghost" data-clrf>Xoá bộ lọc</button></div>`;
   lastList=list; renderBg(list);
 }
 /* ===== V5.4 Đợt 3 (Q5): bàn giao hàng loạt cho 1 người thực thi. Gọi lần lượt lệnh bàn giao từng đơn trên server (server kiểm quyền, chặn trùng, ghi lịch sử riêng từng đơn);
@@ -244,19 +261,25 @@ document.addEventListener("click",e=>{
   const l=e.target.closest("[data-vml]"); if(l){ VL=VL===l.dataset.vml?"":l.dataset.vml; render(); return; }
   if(e.target.closest("[data-xclear]")){ if(view==="ct"){ CF=""; CQ=""; } else { VF=""; VL=""; VQ=""; } render(); }
 });
+let fqt=null; document.addEventListener("input",e=>{ if(e.target.id!=="fq") return; FL.q=e.target.value; clearTimeout(fqt); fqt=setTimeout(render,200); });
 let xqt=null; document.addEventListener("input",e=>{ if(e.target.id!=="xq") return; if(view==="ct") CQ=e.target.value; else VQ=e.target.value; clearTimeout(xqt); xqt=setTimeout(()=>{ window.__xqf=true; render(); },200); });
 let cfgOpen=false, catF="";
 document.addEventListener("click",e=>{ const c=e.target.closest("[data-cat]"); if(!c) return; catF=catF===c.dataset.cat?"":c.dataset.cat; render(); }, true);
 document.addEventListener("toggle",e=>{ if(e.target.matches&&e.target.matches("details.cfgd")) cfgOpen=e.target.open; },true);
 document.addEventListener("click",e=>{
-  const v=e.target.closest("[data-view]"); if(v){ view=v.dataset.view; try { if(!XV[view]) localStorage.setItem("_ui_don_view",view); } catch(err){}
+  const sc=e.target.closest("[data-sc]"); if(sc){ FL.sc=sc.dataset.sc; saveFL(); render(); return; }
+  if(e.target.closest("[data-clrf]")){ FL={sc:FL.sc, q:"", lh:"", xw:"", nv:"", tp:"", tre:false}; saveFL(); $("#fbar").dataset.built=""; render(); return; }
+  const v=e.target.closest("[data-view]"); if(v){ view=v.dataset.view; try { if(!XV[view]) localStorage.setItem("_ui_don_view2",view); } catch(err){}
     try { const u=new URL(location.href); if(XV[view]) u.searchParams.set("f",view==="ct"?"chung-tu":"vuong-mac"); else u.searchParams.delete("f"); history.replaceState(null,"",u.pathname+u.search+u.hash); } catch(err){}
     render(); return; }
   if(e.target.closest("a,button,input")) return;
   const r=e.target.closest("tr[data-href]"); if(r) location.href=r.dataset.href;
 });
 document.addEventListener("change",e=>{
-  const t=e.target; if(!t.dataset.cfg) return;
+  const t=e.target;
+  if(t.dataset.fl){ FL[t.dataset.fl]=t.value; saveFL(); render(); return; }
+  if(t.hasAttribute&&t.hasAttribute("data-tre")){ FL.tre=t.checked; saveFL(); render(); return; }
+  if(!t.dataset.cfg) return;
   const S=Don.readS(); S.trackCfg=S.trackCfg||{}; const v=parseInt(t.value,10);
   if(v>=0){ S.trackCfg[t.dataset.cfg]=t.dataset.cfg==="every"?Math.max(1,v):v; localStorage.setItem(Don.KEY,JSON.stringify(S)); }
   render();

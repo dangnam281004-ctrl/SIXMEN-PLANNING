@@ -37,6 +37,33 @@
 table.nvlt{min-width:1240px} table.nvlt td:first-child,table.nvlt td:nth-child(2){white-space:nowrap} table.nvlt td{vertical-align:top}
 .ro{background:var(--warn-bg);color:var(--warn);border-radius:7px;padding:8px 12px;font-size:12.5px}
 @media (max-width:1100px){.split{grid-template-columns:1fr}}
+/* UI-13 → UI-18 (Giai đoạn B 02/12/2026): phần đầu 4 ô · 7 bước · 8 chiều trạng thái; 9 khu có menu trái */
+.dhead{padding:14px 16px;display:grid;gap:10px}
+.dhead .head{align-items:flex-start} .dhead .meta{margin-left:auto;text-align:right;font-size:12px;color:var(--muted);line-height:1.6} .dhead .meta b{color:var(--ink)}
+.sboxes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.sbox{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:grid;gap:2px;min-width:0} .sbox .l{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)} .sbox b{font-size:13px;overflow-wrap:anywhere}
+.sbox.warn{border-color:#f0c27a;background:var(--warn-bg)} .sbox.bad{border-color:#f0a8a0;background:var(--crit-bg,#fdecea)} .sbox.bad b{color:var(--crit)}
+.s7{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:12.5px}
+.s7i{display:inline-flex;align-items:center;gap:5px;color:var(--muted)} .s7i i{font-style:normal;width:18px;height:18px;border-radius:99px;display:inline-grid;place-items:center;font-size:11px;font-weight:700;border:1px solid var(--line);background:var(--surface)}
+.s7i.done{color:var(--ok)} .s7i.done i{background:var(--ok);border-color:var(--ok);color:#fff} .s7i.cur{color:var(--ink);font-weight:700} .s7i.cur i{background:var(--accent);border-color:var(--accent);color:#fff}
+.s7i.bad{color:var(--crit);font-weight:700} .s7i.bad i{background:var(--crit);border-color:var(--crit);color:#fff} .s7a{color:var(--line)}
+.dims{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center} .dims .ux-b{font-size:11px}
+.ux-b.p{background:#efe7fb;color:#6b3fb5}
+.dhead .acts{display:flex;gap:8px;flex-wrap:wrap}
+.dwrap{display:grid;grid-template-columns:190px minmax(0,1fr);gap:14px;align-items:start}
+.dnav{position:sticky;top:64px;display:grid;gap:2px;font-size:12.5px} .dnav a{display:flex;justify-content:space-between;padding:6px 10px;border-radius:7px;color:var(--ink2);text-decoration:none} .dnav a:hover{background:var(--hover)}
+.dnav .mk{font-weight:700;color:var(--ok)} .dnav .mk.cur{color:var(--accent)} .dnav .mk.bad{color:var(--crit)}
+.dsecs{display:grid;gap:14px;min-width:0} .dsecs section{scroll-margin-top:64px}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px} .kv1{display:grid;grid-template-columns:1fr;gap:0}
+.ck5{display:flex;gap:8px;align-items:center;padding:3px 0;font-size:13px} .ck5 span{width:18px;height:18px;border-radius:99px;display:inline-grid;place-items:center;font-size:11px;font-weight:700}
+.ck5 .ok{background:var(--ok);color:#fff} .ck5 .no{background:var(--crit-bg,#fdecea);color:var(--crit)} .ck5 .na{background:var(--line);color:var(--muted)}
+.ms6{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:6px;padding:3px 0;font-size:13px;color:var(--muted)} .ms6.on{color:var(--ink)} .ms6.on span{color:var(--ok);font-weight:700} .ms6 em{font-style:normal}
+.nums7{display:flex;flex-wrap:wrap;gap:24px;padding:10px 14px} .nums7 div{display:grid;gap:2px} .nums7 span{font-size:11.5px;color:var(--muted)} .nums7 b{font-size:20px}
+.okbox{background:var(--ok-bg);border-radius:8px;padding:8px 12px;font-size:12.5px}
+.tlist{display:grid;gap:2px;font-size:12.5px} .tlist .w{color:var(--muted);display:inline-block;min-width:96px}
+.acts2{display:flex;gap:8px;flex-wrap:wrap} .due6{color:var(--crit);font-weight:600}
+.btn.sm{padding:3px 9px;font-size:12px}
+@media (max-width:1100px){.dwrap{grid-template-columns:1fr}.dnav{display:none}.sboxes{grid-template-columns:repeat(2,minmax(0,1fr))}.g2{grid-template-columns:1fr}}
 @media (max-width:700px){.tl,.call{grid-template-columns:1fr}}
 </style>
 </head>
@@ -52,7 +79,7 @@ table.nvlt{min-width:1240px} table.nvlt td:first-child,table.nvlt td:nth-child(2
 const $=s=>document.querySelector(s), esc=Khung.esc, fmt=Don.fmt, dm=Don.dm, SZ=Khung.live(()=>{ const f=find(); return Khung.sizesOf(f&&f.m&&f.m.key); });   // 09/11/2026: size theo mã của đơn (quần: 29–34)
 const CNM=c=>{ const f=find(); return Khung.colorName(c,f&&f.m&&f.m.key)||Don.COLOR_NAME[c]||""; };   // 13/11: tên màu riêng của mã (Jeans XDA = Xanh Đậm)
 const OID=new URLSearchParams(location.search).get("id");
-let tab=(location.hash||"#san-xuat").slice(1), recvOpen=false, draft=null, SRV=[], chotOpen=false, chotSnap=null, chotTxt={reason:"", note:""};
+let tab=(location.hash||"#k1").slice(1), recvOpen=false, draft=null, SRV=[], chotOpen=false, chotSnap=null, chotTxt={reason:"", note:""};
 if(tab==="nhan-hang") tab="san-xuat";   // link cũ
 const dmy=s=>s?s.split("-").reverse().join("/"):"—";
 function find(){ const S=Don.readS(); SoLuong.mark(S); for(const k of Object.keys(S.models||{})){ const p=S.models[k]; for(const o of [...(p.orders||[]),...(p.gapOrders||[])]) if(o.id===OID) return {S,o,p,m:Don.modelOf(k)}; } return null; }
@@ -128,54 +155,95 @@ function render(){
   const nexts=[]; if(nt) nexts.push({...nt, main:true});
   ms.filter(x=>stage==="run"&&!o.arrived&&!((o.calls||{})[x.date]||{}).done&&(!nt||x.date!==nt.date)).forEach(   /* UX-2: đã chốt giao nhận thì không hiện mốc gọi cũ */x=>nexts.push({date:x.date,label:x.label}));
   if(stage==="run"&&o.dueDate&&(!nt||nt.date!==o.dueDate)) nexts.push({date:o.dueDate,label:"Nhận hàng · nhập số về theo màu × size"});
+  const KT=Don.kindOf;
+  /* ===== UI-13 → UI-18 (Giai đoạn B 02/12/2026, prototype bản 2): Chi tiết đơn = 9 khu + phần đầu (4 ô · 7 bước · 8 chiều trạng thái).
+     Chỉ sắp lại hiển thị: mọi khung thao tác (Duyệt PO, NVL, gửi xưởng, giao nhận, chứng từ, bàn giao hồ sơ, vướng mắc, lịch sử) giữ nguyên hàm và quyền cũ ===== */
+  const SU=Don.stepUI(o), S7=Don.step7(o), RS=Don.respUI(o,m), PG=Don.progUI(o,S), DS=Don.docState(o), VO=Don.openIssues(o), df=Don.dueFirstOf(o), t0=Don.today();
+  const late=!o.arrived&&!o.cancelled&&o.closed&&o.dueDate&&o.dueDate<t0?Don.diff(o.dueDate,t0):0;
+  const p2=Don.po2(o), p1=Don.po1(o);
+  const nvlShort=C&&C.rows?C.rows.filter(z=>z.status==="thieu"||z.status==="dang-ve").map(z=>`${z.it.name}${z.short?" "+NV.fmt(z.short)+" "+(z.unit||""):""}`).join(", "):"";
+  const thieu=o.cancelled?"Đơn đã huỷ":o.doneAt?"—":VO.length?"Quyết định của quản lý cho vướng mắc":ph==="chua-bg"?"Chưa bàn giao người thực thi":ph==="cho-nhan"?"Nhân viên chưa tiếp nhận":ph==="tra-lai"?"Kế hoạch cần sửa theo lý do trả lại"
+    :ph==="cho-po"?(!p1&&!p2?"2 mã PO ERP":!p1?"Mã PO 1 (HKD đặt VIKING)":"Mã PO 2 (VIKING đặt xưởng)"):ph==="cho-qlvh"?"QLVH chưa duyệt 2 PO trên ERP"
+    :SU.k==="gui"?(gc&&C&&C.state!=="du"&&C.state!=="khong-can"?(nvlShort?"Thiếu NVL: "+nvlShort:NV.STATE[C.state]):"Chưa gửi xưởng")
+    :SU.k==="sx"?(r.left?`Còn phải giao ${fmt(r.left)}`:"Chốt giao nhận"):SU.k==="hs"?(DS.next?"Hồ sơ: "+DS.next.d.t:Don.handState(o)==="cho"?"Người nhận chưa xác nhận hồ sơ":"Ghi nhận bàn giao hồ sơ"):"—";
+  const box=(l,v,cls)=>`<div class="sbox${cls?" "+cls:""}"><span class="l">${l}</span><b>${v}</b></div>`;
+  const chip=(l,v,tone)=>`<span class="ux-b ${tone}" data-dim="${l}">${l}: ${esc(v)}</span>`;
+  const poSt=o.qlvh?["Đã duyệt","k"]:Don.poFull(o)?["Chờ QLVH duyệt","o"]:p1||p2?["Thiếu 1 mã","o"]:["Chưa đủ mã","o"];
+  const bgS=Don.bgState(o), bgSt=bgS==="chua-bg"?["Chưa bàn giao","o"]:bgS==="cho-nhan"?["Chờ tiếp nhận","g"]:bgS==="tra-lai"?["Bị trả lại","r"]:o.exec&&o.exec.ackAt?["Đã tiếp nhận","k"]:o.exec?["Đã bàn giao","b"]:["—","g"];
+  const nvSt=!gc?["Không áp dụng","g"]:o.nvlOut&&C&&C.state==="du"?["Đã xuất","k"]:C?[NV.STATE[C.state]+(nvlShort&&C.state!=="du"?" · "+nvlShort:""),C.state==="du"?"k":"o"]:["—","g"];
+  const kh=o.cancelled?["Đã huỷ","g"]:!o.closed?["Đang lập","b"]:o.chotOverride?["Đã chốt · ngoại lệ","r"]:["Đã chốt","p"];
+  const gn=o.arrived?[(Don.closeKind(o)==="thieu"?"Chốt giao thiếu ":"Đã chốt ")+fmt(r.got)+"/"+fmt(r.total),"k"]:[fmt(r.got)+"/"+fmt(r.total),r.got?"b":"g"];
+  const dims=[chip("Kế hoạch",kh[0],kh[1]),chip("Bàn giao",bgSt[0],bgSt[1]),v3?chip("PO",poSt[0],poSt[1]):"",chip("NVL",nvSt[0],nvSt[1]),chip("Tiến độ",PG.t,o.sentAt?"b":"g"),chip("Giao nhận",gn[0],gn[1]),chip("Hồ sơ",DS.receipts?DS.done+"/"+DS.total:"chưa có lần giao",DS.all?"k":"g"),chip("Vướng mắc",VO.length+" mở",VO.length?"r":"g")].join("");
+  const secMark=k=>({1:"",2:bgS==="tra-lai"?"!":o.exec&&o.exec.ackAt?"✓":bgS?"●":"",3:o.qlvh?"✓":ph==="cho-po"||ph==="cho-qlvh"?"●":"",4:gc&&C&&C.state!=="du"&&C.state!=="khong-can"?"!":"",5:o.sentAt?"✓":SU.k==="gui"?"●":"",6:late?"!":"",7:o.arrived?"✓":SU.k==="sx"&&o.sentAt?"●":"",8:VO.length?"!":o.doneAt?"✓":SU.k==="hs"?"●":"",9:""})[k];
+  const SEC=[["k1","1. Thông tin đơn"],["k2","2. Bàn giao & tiếp nhận"],["k3","3. PO ERP"],["k4","4. Điều kiện NVL"],["k5","5. Chuẩn bị & gửi xưởng"],["k6","6. Tiến độ & ngày giao"],["k7","7. Giao nhận"],["k8","8. Hồ sơ & vướng mắc"],["k9","9. Lịch sử thao tác"]];
+  const B=k=>{ const t0b=tab; tab=k; try { return tabBody(f); } finally { tab=t0b; } };
+  /* Khu 5: danh sách điều kiện trước khi gửi (đọc trạng thái hiện có) */
+  const ckRow=(ok,t,na)=>`<div class="ck5"><span class="${na?"na":ok?"ok":"no"}">${na?"–":ok?"✓":"!"}</span>${t}${na?` <span class="muted small">(không áp dụng)</span>`:""}</div>`;
+  const ck5=[ckRow(!!o.closed,"Thông tin đơn đầy đủ"),v3?ckRow(Don.poFull(o)||Don.poOld(o),"PO đã hoàn thành (đủ 2 mã)"):"",v3?ckRow(!!o.qlvh,"QLVH đã duyệt"):"",ckRow(gc&&C&&(C.state==="du")||!!o.nvlOut,"NVL đã sẵn sàng và xuất cho xưởng",!gc),ckRow(!!o.dueDate,"Ngày giao dự kiến")].join("");
+  /* Khu 6: mốc tiến độ hiện có (thêu / phôi không có mốc "bắt đầu", QĐ-A) */
+  const MS=[["Gửi xưởng",o.sentAt],["Xưởng xác nhận",o.ackAt],...(o.type?[]:[["Bắt đầu sản xuất",o.startedAt]]),...SoLuong.validReceipts(o).map((x,i)=>{ const q=Object.values(x.sizes||{}).reduce((a,v)=>a+v.reduce((p,y)=>p+(y||0),0),0); return [`Giao lần ${i+1} · ${fmt(q)}`,x.date||(x.at?new Date(x.at-new Date(x.at).getTimezoneOffset()*6e4).toISOString().slice(0,10):"")]; })];
+  const msHtml=MS.map(([l,d])=>`<div class="ms6${d?" on":""}"><span>${d?"✓":"○"}</span><b>${esc(l)}</b><em>${d?dm(d):"—"}</em></div>`).join("");
+  const prog6=acts.filter(a=>/data-ack|data-start/.test(a)).map(a=>a.replace(/class="btn primary"/,'class="btn"')).join(" ");
+  const recv7=acts.filter(a=>/data-recv|data-chot[\s"]|data-chot-reopen/.test(a)).map(a=>a.replace(/class="btn primary"/,'class="btn"')).join(" ");
   $("#main").innerHTML=`
-    <div class="head"><h1>${esc(Don.label(o,m))}</h1><span class="pill ${Don.PHASE_PILL[ph]}" title="Trạng thái thực hiện">${Don.phaseText(o)}</span>${(ph==="dang-sx"||ph==="giao-mot-phan"||ph==="giao-du")&&st.text!==Don.phaseText(o)?`<span class="pill ${st.cls}">${esc(st.text)}</span>`:""}
-      ${C&&!o.arrived&&!o.doneAt?`<span class="pill ${NV.STATE_PILL[C.state]}" title="Trạng thái đáp ứng NVL">NVL: ${NV.STATE[C.state]}</span>`:""}${C&&!o.arrived&&!o.doneAt&&C.risk&&C.risk.length?`<span class="pill ${C.risk.some(x=>x.lv==="crit")?"p-bad":"p-warn"}" title="${esc(C.risk.map(x=>x.t).join("\n"))}">Nguy cơ trễ</span>`:""}${lock}${can?"":`<span class="pill p-mute">Chỉ xem · ${esc(Khung.userName(m.owner))} phụ trách</span>`}<div class="acts">${acts.join("")}</div></div>
-    ${(()=>{ const sp=Don.steps(o,S); if(!sp) return "";   /* UX-1: tiến trình 8 bước (chỉ hiển thị, lấy từ các mốc đã lưu) */
-      return `<div class="panel" id="steps" style="padding:12px 14px;display:grid;gap:8px"><div class="steps">${sp.list.map(z=>`<div class="st ${z.cls}">${esc(z.t)}</div>`).join("")}</div>
-        <div class="small">${sp.cur?`<b style="color:${sp.tone==="x"?"var(--crit)":sp.tone==="w"?"var(--warn)":"var(--accent)"}">Bước hiện tại: ${esc(sp.cur.t)}</b> · ${esc(sp.detail)}`:`<b style="color:var(--ok)">✓ Đã xong mọi bước · Hoàn tất Planning</b>`}</div></div>`; })()}
+    <div class="panel dhead">
+      <div class="head"><h1>${esc(m.name)}</h1>${p2?`<span class="muted" data-po2h>PO 2: ${esc(p2)}</span>`:Don.poOld(o)&&p1?`<span class="muted" data-po2h>PO: ${esc(p1)}</span>`:`<span class="ux-b g" data-po2h>Chưa có PO 2</span>`}
+        <span class="pill ${Don.PHASE_PILL[ph]}" title="Trạng thái thực hiện" data-step="${SU.k}">${esc(SU.t)}</span>${o.chotOverride&&!o.cancelled?`<span class="pill p-bad">Chốt ngoại lệ</span>`:""}${lock}${can?"":`<span class="pill p-mute">Chỉ xem · ${esc(Khung.userName(m.owner))} phụ trách</span>`}
+        <div class="meta">Người thực hiện <b>${esc(o.exec?Don.execTxt(o):"Chưa bàn giao")}</b><br>Ngày giao hiện tại <b style="${late?"color:var(--crit)":""}">${o.dueDate?dmy(o.dueDate)+(late?` · trễ ${late} ngày`:""):"—"}</b><br>Hạn gốc <b>${df?dmy(df):"—"}</b></div></div>
+      <div class="muted small" style="margin-top:2px">${esc(KT(o))} · ${esc(X.name)} · ${fmt(r.total)} ${esc(Khung.unitOf(m.key))}${o.khtl&&o.closed?` · từ ${esc(o.khtl.code)}`:""}</div>
+      <div class="sboxes">${box("Đang ở bước",esc(SU.t))}${box("Còn thiếu",esc(thieu),thieu!=="—"&&(VO.length||ph==="tra-lai"||/Thiếu NVL/.test(thieu))?"bad":thieu!=="—"?"warn":"")}${box("Ai chịu trách nhiệm",esc(RS.t))}${box("Bước tiếp theo",esc(nt?nt.label:"—"))}</div>
+      <div class="s7">${S7.map((s,i)=>`<span class="s7i ${s.st}"><i>${s.st==="done"?"✓":s.st==="bad"?"!":i+1}</i>${esc(s.t)}</span>`).join('<span class="s7a">›</span>')}</div>
+      <div class="dims"><span class="muted small">Các chiều trạng thái:</span>${dims}</div>
+      ${acts.length?`<div class="acts">${acts.join("")}</div>`:""}
+    </div>
     ${alertBox(o,S,m)}
     ${o.cancelled?`<div class="ro">Đơn đã huỷ ${Don.hm(o.cancelled.at)} bởi ${esc(Khung.userName(o.cancelled.by))} · lý do: ${esc(o.cancelled.reason)}. Đơn không còn trừ vào Cần đặt.</div>`:""}
-    <div class="split"><div style="display:grid;gap:16px;min-width:0">
-      <div class="panel kv">
-        <div><span class="k">Mã sản phẩm</span>${esc(m.code||"—")} · ${esc(m.name)} ${Khung.canTechPack()?`<a class="btn ghost" data-tp54 href="Tech-Pack-Hang-Hoa.html${m.code?"?ma="+encodeURIComponent(m.code):""}" target="_blank" rel="noopener" title="Ảnh sản phẩm, thông số, nguyên phụ liệu (mở tab mới)">Tech Pack · ảnh SP ↗</a>`:`<span class="muted small" data-tp54 title="Admin bật ở Cài đặt › Tài khoản › Quyền Tech Pack">Tech Pack: tài khoản chưa có quyền xem</span>`}</div>
-        <div><span class="k">Quản lý kế hoạch</span>${esc(Khung.userName(m.owner))} <span class="muted small">(phụ trách mã)</span></div>
-        ${o.closed?`<div><span class="k">Người thực thi</span>${o.exec?`<b>${esc(Don.execTxt(o))}</b> · ${o.exec.auto?"tự giao khi chốt (trước V5.3)":`${esc(Khung.userName(o.exec.by))} bàn giao`} ${Don.hm(o.exec.at)}${o.exec.reason?" · đổi: "+esc(o.exec.reason):""} · ${o.exec.traAt?`<span class="pill p-warn">Đã trả lại ${Don.hm(o.exec.traAt)} · ${esc(o.exec.traReason||"")}</span>`:o.exec.ackAt?`<span class="pill p-ok">Đã tiếp nhận ${Don.hm(o.exec.ackAt)}${o.exec.ackBy&&o.exec.ackBy!==o.exec.user?" · "+esc(Khung.userName(o.exec.ackBy))+" hỗ trợ":""}</span>`:`<span class="pill p-info">Đã bàn giao — Chờ tiếp nhận</span>`}`:Don.phase(o)==="chua-bg"?`<span class="pill p-warn">Đã chốt — Chưa bàn giao</span>`:`<span class="muted">chưa giao (đơn chốt trước V5)</span>`}${Khung.isAdmin()&&o.exec&&!o.cancelled&&!o.doneAt?` <button class="btn ghost" data-exdoi>Đổi người thực thi</button>`:""}
-          ${(o.execLog||[]).length?`<details class="small"><summary>Lịch sử bàn giao (${o.execLog.length})</summary>${o.execLog.slice().reverse().map(e=>`<div>${Don.hm(e.at)} · ${esc(Khung.userName(e.by))} · ${({giao:"bàn giao "+Khung.userName(e.user), nhan:"tiếp nhận", tra:"trả lại", doi:"đổi người thực thi → "+Khung.userName(e.user)})[e.act]||e.act}${e.reason?" · lý do: "+esc(e.reason):""}</div>`).join("")}</details>`:""}</div>`:""}
-        ${(()=>{ const W=Don.whoDid(o); return W.length?`<div><span class="k">Người thao tác</span>${W.map(w=>`${esc(w.t)}: ${esc(Khung.userName(w.by))}${w.help?` <span class="pill p-info" title="Không phải người thực thi chính">hỗ trợ</span>`:""}`).join(" · ")}</div>`:""; })()}
-        <div><span class="k">Người tạo đơn</span>${o.createdBy?esc(Khung.userName(o.createdBy)):`<span class="muted">trước khi có tài khoản</span>`}</div>
-        <div><span class="k">Xưởng</span>${esc(X.name)} · ${Don.typeLabel(o)}</div>
-        <div><span class="k">Ngày đặt</span>${dmy(o.date)}</div>
-        ${o.khtl&&o.closed?`<div><span class="k">Từ kế hoạch tương lai</span><b>${esc(o.khtl.code)}</b> · lập ${dmy(o.khtl.planDate)}${o.khtl.planCode?` (mã lúc lập ${esc(o.khtl.planCode)})`:""} · chốt ${o.khtl.closedAt?Don.hm(o.khtl.closedAt):"—"} · chờ NVL ${Math.max(0,Math.round(((o.khtl.closedAt||0)-(o.khtl.at||0))/864e5))} ngày
-          ${(o.khtl.log||[]).length?`<details class="small"><summary>Lịch sử kế hoạch (${o.khtl.log.length})</summary>${o.khtl.log.slice().reverse().map(e=>`<div>${Don.hm(e.at)} · ${esc(Khung.userName(e.by))} · ${esc(e.act)}${e.note?" · "+esc(e.note):""}</div>`).join("")}</details>`:""}</div>`:""}
-        <div data-duebox><span class="k">Xưởng hẹn giao</span>${dueCell(o,can&&!o.arrived&&!o.cancelled)}</div>
-        <div><span class="k">Mã PO ERP</span>${o.qlvh||(v3&&o.closed&&!o.cancelled)?poCell(o)   /* mã PO chỉ nhập ở Duyệt PO — tránh ô trùng */
-          :!o.closed?`<span class="muted small">nhập sau khi chốt, ở mục Duyệt PO (QLVH)</span>`
-          :can?`<input class="field" id="erp" value="${esc(o.erpCode||"")}" placeholder="Mã PO trên ERP">`:esc(o.erpCode||"—")}</div>
-        <div><span class="k">NVL</span>${o.type?`<span class="muted">không cần (đặt gấp)</span>`:gc?`<span class="pill ${NV.STATE_PILL[C.state]}">${NV.STATE[C.state]}</span> ${o.nvlOut?`<span class="muted small">đã xuất ${(o.shipPx||[]).length||1} đợt</span>`:`<span class="muted small">chưa xuất</span>`}`:`<span class="muted">FOB · xưởng tự lo</span>`}</div>
-        ${gc?`<div><span class="k">Ngày cần NVL</span>${canP&&!o.arrived&&!o.cancelled?`<input type="date" class="field" id="nvlNeed" value="${o.nvlNeedDate||""}" title="Ngày phải giao NVL cho xưởng">`:dmy(o.nvlNeedDate)}${o.nvlNeedDate?"":` <span class="small" style="color:var(--warn)">cần bổ sung</span>`}</div>`:""}
-        ${o.flow===2?`<div><span class="k">Chốt / gửi xưởng</span>${dmy(o.closed)}${o.closedBy?" · "+esc(Khung.userName(o.closedBy)):""} / ${o.sentAt?dmy(o.sentAt)+" · "+esc(Khung.userName(o.sentBy)):`<span class="muted">chưa gửi</span>`}${o.sendOverride?` <span class="pill p-warn" title="${esc(o.sendOverride.reason)}">Ngoại lệ gửi thiếu NVL</span>`:""}</div>
-        <div><span class="k">Xưởng bắt đầu</span>${o.startedAt?(can&&!o.arrived?`<input type="date" class="field" id="started" value="${o.startedAt}">`:dmy(o.startedAt))+" · "+esc(Khung.userName(o.startedBy)):`<span class="muted">chưa xác nhận</span>`}</div>`:""}
-        ${v3?`<div><span class="k">Tiến độ sản xuất</span>${o.sentAt?`Gửi xưởng ${dmy(o.sentAt)}${o.sentBy?" · "+esc(Khung.userName(o.sentBy)):""}`:`<span class="muted">chưa gửi xưởng</span>`}
-          · ${o.ackAt?`xưởng xác nhận ${dmy(o.ackAt)}${o.ackBy?" · "+esc(Khung.userName(o.ackBy)):""}`:`<span class="muted">xưởng chưa xác nhận</span>`}
-          ${o.type?"":` · ${o.startedAt?(can&&!o.arrived?`bắt đầu <input type="date" class="field" id="started" value="${o.startedAt}">`:"bắt đầu "+dmy(o.startedAt))+" · "+esc(Khung.userName(o.startedBy)):`<span class="muted">chưa bắt đầu</span>`}`}
-          ${o.sendOverride?` <span class="pill p-warn" title="${esc(o.sendOverride.reason)}">Ngoại lệ gửi thiếu NVL</span>`:""}${o.chotOverride?` <span class="pill p-warn" title="${esc(o.chotOverride.reason)}">Chốt ngoại lệ thiếu NVL · ${esc(Khung.userName(o.chotOverride.by))} ${Don.hm(o.chotOverride.at)}: ${esc(o.chotOverride.reason)}</span>`:""}</div>`:""}
-        <div><span class="k">Đã nhận / còn thiếu</span><b>${fmt(r.got)}</b> / ${fmt(r.left)} áo${r.overQty?` · <span style="color:var(--warn)">giao dư ${fmt(r.overQty)}</span>`:""}</div>
-        <div><span class="k">Số áo</span><b>${fmt(r.total)}</b>${lines?` · ${lines.reduce((a,l)=>a+Don.n(+l.cay),0)} cây vải`:""}</div>
-      </div>
-      ${v3&&o.closed?qlvhPanel(o,can):""}
-      ${o.closed?vuongPanel(o,m,can):""}
-      <div class="panel"><div class="ph"><h2>Số lượng theo màu × size</h2><span class="muted small">${o.closed||o.nvlOut?"Đã lưu cố định khi chốt / xuất NVL":"Đơn chưa chốt: sửa ở Kế hoạch"}</span><button class="btn ghost" data-copydon style="margin-left:auto" title="Chép mã đơn, xưởng, ngày, PO, màu × size để dán Zalo / Google Sheet">Sao chép nội dung đơn</button></div>${sizeTbl}</div>
-      ${recvOpen&&can&&stage==="run"?recvForm(o,r):""}
-      ${chotOpen&&can&&stage==="run"&&hasRecv?chotForm(o,r):""}
-      <div class="panel">
-        <div class="tabs" role="tablist">${[["san-xuat",`Sản xuất & Giao nhận (${SoLuong.validReceipts(o).length})`],["nvl","NVL"],["chung-tu",`Chứng từ & Bàn giao · ${(()=>{ const hs=Don.handState(o), ds=Don.docState(o); return hs==="xn"?"xong":hs==="cho"?"chờ xác nhận":ds.receipts?(ds.all?"chờ bàn giao":ds.done+"/"+ds.total):"chưa có"; })()}`],["goi-xuong",`Gọi xưởng (${ms.length})`],["gui-xuong","Gửi xưởng"],["timeline","Timeline"],["lich-su","Lịch sử"]].map(([k,t])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${t}</button>`).join("")}</div>
-        <div id="tabBody">${tabBody(f)}</div>
-      </div>
-    </div>
-    <div class="panel"><div class="ph"><h2>Việc tiếp theo</h2></div>
-      ${nexts.length?nexts.map(x=>`<div class="next${x.due?" due":""}"><b>${x.date?dm(x.date)+" · "+Don.thu(x.date):"Ngay"}</b><span>${esc(x.label)}</span></div>`).join(""):`<div class="empty">Không còn việc nào.</div>`}
+    <div class="dwrap"><nav class="dnav" aria-label="Khu vực của đơn">${SEC.map(([k,t],i)=>`<a href="#${k}" data-sec="${k}">${t}<span class="mk${secMark(i+1)==="!"?" bad":secMark(i+1)==="●"?" cur":""}">${secMark(i+1)||""}</span></a>`).join("")}</nav>
+    <div class="dsecs">
+      <section class="panel" id="k1"><div class="ph"><h2>1. Thông tin đơn</h2><button class="btn ghost" data-copydon style="margin-left:auto" title="Chép mã đơn, xưởng, ngày, PO, màu × size để dán Zalo / Google Sheet">Sao chép nội dung đơn</button></div>
+        <div class="g2"><div class="kv kv1">
+          <div><span class="k">Mã sản phẩm</span><b>${esc(m.name)}</b>${m.code?` · ${esc(m.code)}`:""} ${Khung.canTechPack()?`<a class="btn ghost sm" data-tp54 href="Tech-Pack-Hang-Hoa.html${m.code?"?ma="+encodeURIComponent(m.code):""}" target="_blank" rel="noopener" title="Ảnh sản phẩm, thông số, nguyên phụ liệu (mở tab mới)">Tech Pack · ảnh SP ↗</a>`:`<span class="muted small" data-tp54 title="Admin bật ở Cài đặt › Tài khoản › Quyền Tech Pack">Tech Pack: tài khoản chưa có quyền xem</span>`}</div>
+          <div><span class="k">Loại hình</span>${esc(KT(o))}</div>
+          <div><span class="k">Xưởng / NCC</span>${esc(X.name)}</div>
+          <div><span class="k">Kế hoạch gốc</span>${o.khtl?`<b>${esc(o.khtl.code)}</b> · lập ${dmy(o.khtl.planDate)}${o.khtl.closedAt?" · chốt "+Don.hm(o.khtl.closedAt):""}`:`<span class="muted">lập trực tiếp ở Kế hoạch</span>`}</div>
+          <div><span class="k">Chốt</span>${o.closed?(o.chotOverride?`Ngoại lệ bởi ${esc(Khung.userName(o.chotOverride.by))} · ${Don.hm(o.chotOverride.at)}<div class="small" style="color:var(--crit)">Lý do: ${esc(o.chotOverride.reason||"")}</div>`:`Theo điều kiện chuẩn · ${dmy(o.closed)}${o.closedBy?" · "+esc(Khung.userName(o.closedBy)):""}`):`<span class="muted">chưa chốt</span>`}</div>
+          <div><span class="k">Quản lý kế hoạch</span>${esc(Khung.userName(m.owner))} <span class="muted small">(phụ trách mã)</span></div>
+          <div><span class="k">Ngày đặt · người tạo</span>${dmy(o.date)} · ${o.createdBy?esc(Khung.userName(o.createdBy)):`<span class="muted">trước khi có tài khoản</span>`}</div>
+          ${gc?`<div><span class="k">Ngày cần NVL</span>${canP&&!o.arrived&&!o.cancelled?`<input type="date" class="field" id="nvlNeed" value="${o.nvlNeedDate||""}" title="Ngày phải giao NVL cho xưởng">`:dmy(o.nvlNeedDate)}${o.nvlNeedDate?"":` <span class="small" style="color:var(--warn)">cần bổ sung</span>`}</div>`:""}
+          ${!v3&&o.closed?`<div><span class="k">Mã PO ERP</span>${can?`<input class="field" id="erp" value="${esc(o.erpCode||"")}" placeholder="Mã PO trên ERP">`:esc(o.erpCode||"—")}</div>`:""}
+        </div><div>${sizeTbl}<div class="muted small" style="padding:6px 14px">${o.closed||o.nvlOut?"Thông tin kế hoạch đã chốt, nhân viên không sửa được. Cần thay đổi: trả lại hoặc báo vướng mắc.":"Đơn chưa chốt: sửa ở Kế hoạch."}</div></div></div></section>
+      <section class="panel" id="k2"><div class="ph"><h2>2. Bàn giao & tiếp nhận</h2></div><div class="kv kv1" style="grid-template-columns:1fr">
+        ${o.closed?`<div><span class="k">Người thực thi</span>${o.exec?`<b>${esc(Don.execTxt(o))}</b> · ${o.exec.auto?"tự giao khi chốt (trước V5.3)":`${esc(Khung.userName(o.exec.by))} bàn giao`} ${Don.hm(o.exec.at)}${o.exec.reason?" · đổi: "+esc(o.exec.reason):""} · ${o.exec.traAt?`<span class="pill p-bad">Đã trả lại ${Don.hm(o.exec.traAt)}</span>`:o.exec.ackAt?`<span class="pill p-ok">Đã tiếp nhận ${Don.hm(o.exec.ackAt)}${o.exec.ackBy&&o.exec.ackBy!==o.exec.user?" · "+esc(Khung.userName(o.exec.ackBy))+" hỗ trợ":""}</span>`:`<span class="pill p-info">Đã bàn giao — Chờ tiếp nhận</span>`}`:ph==="chua-bg"?`<span class="pill p-warn">Đã chốt — Chưa bàn giao</span>`:`<span class="muted">chưa giao (đơn chốt trước V5)</span>`}${Khung.isAdmin()&&o.exec&&!o.cancelled&&!o.doneAt?` <button class="btn ghost sm" data-exdoi>Đổi người thực thi</button>`:""}</div>`:`<div class="muted">Đơn chưa chốt.</div>`}
+        ${o.exec&&o.exec.traAt?`<div class="ro">Bị trả lại: ${esc(Khung.userName(o.exec.traBy))}${o.exec.traGroup&&Don.traName54?" · "+esc(Don.traName54(o.exec.traGroup)):""} · ${esc(o.exec.traReason||"")}</div>`:""}
+        ${(o.execLog||[]).length?`<div class="tlist">${o.execLog.slice().map(e=>`<div><span class="w">${Don.hm(e.at)}</span> ${esc(Khung.userName(e.by))} · ${({giao:"bàn giao cho "+esc(Khung.userName(e.user)), nhan:"tiếp nhận"+(e.check?" (checklist "+e.check.length+"/"+e.check.length+")":""), tra:"trả lại", doi:"đổi người thực thi → "+esc(Khung.userName(e.user))})[e.act]||esc(e.act)}${e.reason?" · lý do: "+esc(e.reason):""}</div>`).join("")}</div>`:""}
+        ${(()=>{ const W=Don.whoDid(o); return W.length?`<div class="small"><span class="k">Người thao tác</span>${W.map(w=>`${esc(w.t)}: ${esc(Khung.userName(w.by))}${w.help?` <span class="pill p-info" title="Không phải người thực thi chính">hỗ trợ</span>`:""}`).join(" · ")}</div>`:""; })()}
+        ${acts.filter(a=>/data-exack|data-extra|&bg=/.test(a)).length?`<div class="acts2">${acts.filter(a=>/data-exack|data-extra|&bg=/.test(a)).join(" ")}</div>`:""}</div></section>
+      <section id="k3">${v3&&o.closed?qlvhPanel(o,can).replace('<h2>Duyệt PO (QLVH)</h2>','<h2>3. PO ERP</h2>'):`<div class="panel"><div class="ph"><h2>3. PO ERP</h2></div><div class="rl muted">${!o.closed?"Nhập sau khi chốt và tiếp nhận.":"Đơn chốt trước quy trình V3: mã PO ở khu 1."}</div></div>`}</section>
+      <section class="panel" id="k4"><div class="ph"><h2>4. Điều kiện NVL</h2></div>${gc?`${o.chotOverride&&C&&C.state!=="du"?`<div class="ro" style="margin:10px 14px 0">Đơn chốt ngoại lệ: NVL thiếu được theo dõi riêng qua đơn mua NVL. Không giữ vượt khả dụng, không bỏ qua điều kiện xuất NVL trước khi gửi xưởng.</div>`:""}${B("nvl")}`:`<div class="rl muted">Loại hình ${esc(KT(o))} không dùng NVL gia công của SIXMEN.</div>`}</section>
+      <section class="panel" id="k5"><div class="ph"><h2>5. Chuẩn bị & gửi xưởng</h2></div><div class="g2"><div style="padding:10px 14px">${ck5}</div>
+        <div style="padding:10px 14px">${o.sentAt?`<div class="okbox">Đã gửi xưởng ngày ${dmy(o.sentAt)}${o.sentBy?" · "+esc(Khung.userName(o.sentBy)):""}${o.sendOverride?` · <span class="pill p-warn" title="${esc(o.sendOverride.reason)}">Ngoại lệ gửi thiếu NVL (Admin)</span>`:""}</div>`
+          :acts.filter(a=>/data-guigo|data-gapsend/.test(a)).length?acts.filter(a=>/data-guigo|data-gapsend/.test(a)).join(" ")+`<div class="muted small" style="margin-top:6px">Dùng chức năng gửi xưởng hiện có; hệ thống ghi thời điểm gửi.${gc?" Gia công: xuất NVL trong khung gửi xưởng; thiếu NVL thì nhân viên không gửi được, Admin gửi ngoại lệ phải ghi lý do.":""}</div>`
+          :`<div class="muted small">${o.cancelled?"Đơn đã huỷ.":!can?`Việc của ${esc(Don.execTxt(o))}. Quản lý theo dõi, không thao tác thay.`:"Chưa đủ điều kiện gửi xưởng (xem các mục bên trái)."}</div>`}</div></div>
+        ${o.type?"":`<details class="rl"><summary class="small">Việc gửi xưởng (checklist)</summary>${B("gui-xuong")}</details>`}</section>
+      <section class="panel" id="k6"><div class="ph"><h2>6. Tiến độ & ngày giao</h2></div><div class="g2">
+        <div style="padding:10px 14px"><div class="small muted" style="margin-bottom:4px">Mốc tiến độ</div>${o.sentAt||MS.some(x=>x[1])?msHtml:`<div class="muted small">Chưa gửi xưởng – chưa theo dõi tiến độ</div>`}${prog6?`<div style="margin-top:8px">${prog6}</div>`:""}
+          <div class="muted small" style="margin-top:6px">Dùng các mốc hệ thống đang có (gửi, xưởng xác nhận${o.type?"":", bắt đầu"}, các lần giao). Sự cố ghi qua vướng mắc.</div></div>
+        <div style="padding:10px 14px" data-duebox><div class="small muted" style="margin-bottom:4px">Ngày giao</div>${dueCell(o,can&&!o.arrived&&!o.cancelled)}<div class="muted small" style="margin-top:4px">Hạn gốc dùng để tính đúng hạn trong báo cáo. Dời hạn không làm đổi KPI lịch sử.</div></div></div>
+        ${nexts.length?`<div class="rl small"><b>Mốc sắp tới:</b> ${nexts.map(x=>`<span class="${x.due?"due6":""}">${x.date?dm(x.date)+" "+Don.thu(x.date):"Ngay"} · ${esc(x.label)}</span>`).join(" · ")}</div>`:""}
+        ${ms.length?`<details class="rl"><summary class="small">Gọi xưởng (${ms.length} mốc)</summary>${B("goi-xuong")}</details>`:""}</section>
+      <section class="panel" id="k7"><div class="ph"><h2>7. Giao nhận</h2></div>
+        <div class="nums7"><div><span>Số lượng đặt</span><b>${fmt(r.total)}</b></div><div><span>Thực giao</span><b>${fmt(r.got)}</b></div><div><span>Còn phải giao</span><b style="${r.left&&o.sentAt?"color:var(--warn)":""}">${fmt(r.left)}</b></div><div><span>Trạng thái</span><span class="ux-b ${o.arrived?"k":r.got?"b":"g"}">${o.arrived?(Don.closeKind(o)==="thieu"?"Chốt giao thiếu":"Đã chốt giao nhận"):r.count?`Giao ${r.count} đợt${r.left?" · thiếu "+fmt(r.left):""}`:"Chưa giao"}</span></div></div>
+        ${recv7?`<div class="rl">${recv7}</div>`:""}
+        ${recvOpen&&can&&stage==="run"?recvForm(o,r):""}${chotOpen&&can&&stage==="run"&&hasRecv?chotForm(o,r):""}
+        ${o.sentAt||hasRecv?B("san-xuat"):`<div class="rl muted small">Ghi nhận giao nhận sau khi đơn đã gửi xưởng.</div>`}
+        <div class="rl muted small">Số giao nhận phục vụ theo dõi sản xuất, không cộng vào tồn bán hàng (Nhanh.vn) và không thay nghiệp vụ nhập kho.</div></section>
+      <section id="k8"><div class="panel"><div class="ph"><h2>8. Hồ sơ</h2><span class="muted small">Mỗi lần giao 5 bước hoá đơn + 4 chứng từ của đơn · bàn giao hồ sơ 2 bước</span></div>${B("chung-tu")}</div>
+        ${o.closed?vuongPanel(o,m,can):""}</section>
+      <section class="panel" id="k9"><div class="ph"><h2>9. Lịch sử thao tác</h2></div>${B("lich-su")}
+        <details class="rl" id="timeline"${tab==="timeline"?" open":""}><summary class="small"><b>Timeline mốc nghiệp vụ</b> (cũ → mới)</summary>${B("timeline")}</details></section>
     </div></div>`;
+  { const SM={"san-xuat":"k7", nvl:"k4", "chung-tu":"k8", "goi-xuong":"k6", "gui-xuong":"k5", timeline:"timeline", "lich-su":"k9", vuong:"k8", qlvh:"k3", "canh-bao":"canh-bao"}, tg=SM[tab]||(/^k\d$/.test(tab)?tab:null);
+    if(tg&&tg!=="k1"&&window.__dhScroll!==tab){ window.__dhScroll=tab; setTimeout(()=>{ const el=document.getElementById(tg); if(el) el.scrollIntoView({block:"start"}); },60); } }
 }
 /* V3 · Duyệt PO (QLVH): Planning chỉ ghi nhận QLVH đã duyệt PO trên ERP (không tạo / sửa PO). Server ghi, chống bấm trùng.
    Người phụ trách mã / Admin bấm xác nhận; chỉ Admin đính chính (sửa mã PO / bỏ xác nhận), bắt buộc lý do */
@@ -745,7 +813,7 @@ $("#menuBtn").addEventListener("click",e=>{ e.stopPropagation(); document.body.c
 render();
 /* link "Gửi xưởng" từ Tổng quan / Quản lý đơn (…#gui-xuong): mở luôn khung Chuẩn bị & gửi xưởng nếu đơn đang ở bước này */
 if(tab==="gui-xuong") setTimeout(()=>{ if(guiReady(find())) guiOpen(); },400);
-const loadLog=()=>Don.fetchLog({oid:OID, limit:500}).then(r=>{ SRV=r; if((tab==="lich-su"||tab==="timeline")&&!typing()) render(); });
+const loadLog=()=>Don.fetchLog({oid:OID, limit:500}).then(r=>{ SRV=r; if(!typing()) render(); });
 loadLog(); Don.onChange(()=>setTimeout(loadLog,1500));   // sau mỗi lần sửa, đọc lại nhật ký server
 </script>
 </body>
