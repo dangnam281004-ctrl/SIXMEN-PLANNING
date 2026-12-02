@@ -49,7 +49,7 @@ table.nvlt{min-width:1240px} table.nvlt td:first-child,table.nvlt td:nth-child(2
 .s7i.bad{color:var(--crit);font-weight:700} .s7i.bad i{background:var(--crit);border-color:var(--crit);color:#fff} .s7a{color:var(--line)}
 .dims{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center} .dims .ux-b{font-size:11px}
 .ux-b.p{background:#efe7fb;color:#6b3fb5}
-.dhead .acts{display:flex;gap:8px;flex-wrap:wrap}
+.dhead .head .acts{display:flex;gap:8px;flex-wrap:wrap;flex-basis:100%;margin-left:0;order:9}
 .dwrap{display:grid;grid-template-columns:190px minmax(0,1fr);gap:14px;align-items:start}
 .dnav{position:sticky;top:64px;display:grid;gap:2px;font-size:12.5px} .dnav a{display:flex;justify-content:space-between;padding:6px 10px;border-radius:7px;color:var(--ink2);text-decoration:none} .dnav a:hover{background:var(--hover)}
 .dnav .mk{font-weight:700;color:var(--ok)} .dnav .mk.cur{color:var(--accent)} .dnav .mk.bad{color:var(--crit)}
@@ -189,12 +189,11 @@ function render(){
     <div class="panel dhead">
       <div class="head"><h1>${esc(m.name)}</h1>${p2?`<span class="muted" data-po2h>PO 2: ${esc(p2)}</span>`:Don.poOld(o)&&p1?`<span class="muted" data-po2h>PO: ${esc(p1)}</span>`:`<span class="ux-b g" data-po2h>Chưa có PO 2</span>`}
         <span class="pill ${Don.PHASE_PILL[ph]}" title="Trạng thái thực hiện" data-step="${SU.k}">${esc(SU.t)}</span>${o.chotOverride&&!o.cancelled?`<span class="pill p-bad">Chốt ngoại lệ</span>`:""}${lock}${can?"":`<span class="pill p-mute">Chỉ xem · ${esc(Khung.userName(m.owner))} phụ trách</span>`}
-        <div class="meta">Người thực hiện <b>${esc(o.exec?Don.execTxt(o):"Chưa bàn giao")}</b><br>Ngày giao hiện tại <b style="${late?"color:var(--crit)":""}">${o.dueDate?dmy(o.dueDate)+(late?` · trễ ${late} ngày`:""):"—"}</b><br>Hạn gốc <b>${df?dmy(df):"—"}</b></div></div>
+        <div class="meta">Người thực hiện <b>${esc(o.exec?Don.execTxt(o):"Chưa bàn giao")}</b><br>Ngày giao hiện tại <b style="${late?"color:var(--crit)":""}">${o.dueDate?dmy(o.dueDate)+(late?` · trễ ${late} ngày`:""):"—"}</b><br>Hạn gốc <b>${df?dmy(df):"—"}</b></div>${acts.length?`<div class="acts">${acts.join("")}</div>`:""}</div>
       <div class="muted small" style="margin-top:2px">${esc(KT(o))} · ${esc(X.name)} · ${fmt(r.total)} ${esc(Khung.unitOf(m.key))}${o.khtl&&o.closed?` · từ ${esc(o.khtl.code)}`:""}</div>
       <div class="sboxes">${box("Đang ở bước",esc(SU.t))}${box("Còn thiếu",esc(thieu),thieu!=="—"&&(VO.length||ph==="tra-lai"||/Thiếu NVL/.test(thieu))?"bad":thieu!=="—"?"warn":"")}${box("Ai chịu trách nhiệm",esc(RS.t))}${box("Bước tiếp theo",esc(nt?nt.label:"—"))}</div>
       <div class="s7">${S7.map((s,i)=>`<span class="s7i ${s.st}"><i>${s.st==="done"?"✓":s.st==="bad"?"!":i+1}</i>${esc(s.t)}</span>`).join('<span class="s7a">›</span>')}</div>
       <div class="dims"><span class="muted small">Các chiều trạng thái:</span>${dims}</div>
-      ${acts.length?`<div class="acts">${acts.join("")}</div>`:""}
     </div>
     ${alertBox(o,S,m)}
     ${o.cancelled?`<div class="ro">Đơn đã huỷ ${Don.hm(o.cancelled.at)} bởi ${esc(Khung.userName(o.cancelled.by))} · lý do: ${esc(o.cancelled.reason)}. Đơn không còn trừ vào Cần đặt.</div>`:""}
