@@ -1486,6 +1486,7 @@ function LiveRecv($o) { return Has $o["receipts"] { param($r) ($r -is [System.Co
 # Sửa bản sắp lưu cho đúng quy tắc QLVH; trả về lỗi (đơn chưa duyệt mà có tiến độ sản xuất) + có sửa gì không
 function GuardPlan($cur, $final, $me) {
   $err = [System.Collections.ArrayList]::new(); $chg = $false
+  $ownM = OwnerMap
   $co = @{}; $cgap = @{}; foreach ($x in (PlanOrders $cur)) { $co[[string]$x.o["id"]] = $x.o; $cgap[[string]$x.o["id"]] = $x.gap }
   foreach ($x in (PlanOrders $final)) {
     $o = $x.o; $c = $co[[string]$o["id"]]
@@ -1519,6 +1520,16 @@ function GuardPlan($cur, $final, $me) {
       if ($why.Count) { $nvlRe = $why -join ", " }
     }
     if ($nvlRe) { $ne = NvlChotErr $o $x.m $me $final; if ($ne) { $null = $err.Add("CR03: " + (OrdLbl $o $x.m) + " đã chốt, sửa (" + $nvlRe + ") phải kiểm lại NVL: " + ($ne -replace '^CR03: ', '')) } }
+    # QĐ-B (quản lý duyệt 02/12/2026): giao thiếu thành phẩm do quản lý sản xuất phụ trách mã (hoặc Admin) chấp nhận, bắt buộc lý do.
+    # Nhân viên thực thi vẫn tự chốt giao đủ; giao thiếu thì báo quản lý (vướng mắc). Chặn cả ghi mới lẫn gỡ quyết định giao thiếu đã có. Cấu trúc recvClose không đổi
+    if ($me -and $me["role"] -ne "admin") {
+      $rcN = $o["recvClose"]; $rcC = $(if ($c) { $c["recvClose"] } else { $null })
+      $thN = ($rcN -is [System.Collections.IDictionary]) -and [string]$rcN["kind"] -eq "thieu"; $thC = ($rcC -is [System.Collections.IDictionary]) -and [string]$rcC["kind"] -eq "thieu"
+      if (($thN -or $thC) -and (J $rcN) -ne (J $rcC) -and [string]$ownM[[string]$x.m] -ne [string]$me["id"]) {
+        $null = $err.Add("QĐ-B: " + (OrdLbl $o $x.m) + " · chỉ quản lý sản xuất phụ trách mã (hoặc Admin) " + $(if ($thN) { "chấp nhận giao thiếu" } else { "mở lại quyết định giao thiếu" }) + ". Nhân viên bấm 'Báo quản lý: xưởng giao thiếu'") }
+    }
+    if ($me -and ($o["recvClose"] -is [System.Collections.IDictionary]) -and [string]$o["recvClose"]["kind"] -eq "thieu" -and (J $o["recvClose"]) -ne (J $(if ($c) { $c["recvClose"] } else { $null })) -and -not ([string]$o["recvClose"]["reason"]).Trim()) {
+      $null = $err.Add("QĐ-B: " + (OrdLbl $o $x.m) + " · chấp nhận giao thiếu phải ghi lý do") }
     if ($cr3 -and $me) {
       $lb = OrdLbl $o $x.m
       if ($x.gap) { if (@("theu", "phoi") -notcontains [string]$o["type"]) { $null = $err.Add("CR03: " + $lb + " chưa đúng loại hình thêu / phôi") } }
@@ -2043,7 +2054,7 @@ while ($listener.IsListening) {
               $gd = $(if ($key -eq "kehoach-sx-v3" -and $mine -is [System.Collections.IDictionary] -and -not $restore) { GuardPlan $curVal $mine $me } else { @{ err = @(); changed = $false } })
               if ($gd.err.Count -gt 0) {
                 LogEvent "tu-choi" $me ("Kế hoạch: " + ($gd.err -join "; ")) @{ key2 = $key }
-                Send $res 422 ($JS.Serialize(@{ error = (($gd.err -join "; ") + $(if (@($gd.err | Where-Object { $_ -notlike "CR03:*" }).Count) { ". Xác nhận QLVH đã duyệt ở Chi tiết đơn trước." } else { "." })); parts = $gd.err }))
+                Send $res 422 ($JS.Serialize(@{ error = (($gd.err -join "; ") + $(if (@($gd.err | Where-Object { $_ -notlike "CR03:*" -and $_ -notlike "QĐ-B:*" }).Count) { ". Xác nhận QLVH đã duyệt ở Chi tiết đơn trước." } else { "." })); parts = $gd.err }))
               } else {
               if ($gd.changed) { $body = J $mine }
               $rev = $cur + 1
@@ -2058,7 +2069,7 @@ while ($listener.IsListening) {
               if ($null -eq $merged) { Send $res 409 $curText }   # cùng sửa 1 phần → trang báo xung đột, giữ bản nháp
               elseif ($gd.err.Count -gt 0) {
                 LogEvent "tu-choi" $me ("Kế hoạch: " + ($gd.err -join "; ")) @{ key2 = $key }
-                Send $res 422 ($JS.Serialize(@{ error = (($gd.err -join "; ") + $(if (@($gd.err | Where-Object { $_ -notlike "CR03:*" }).Count) { ". Xác nhận QLVH đã duyệt ở Chi tiết đơn trước." } else { "." })); parts = $gd.err }))
+                Send $res 422 ($JS.Serialize(@{ error = (($gd.err -join "; ") + $(if (@($gd.err | Where-Object { $_ -notlike "CR03:*" -and $_ -notlike "QĐ-B:*" }).Count) { ". Xác nhận QLVH đã duyệt ở Chi tiết đơn trước." } else { "." })); parts = $gd.err }))
               }
               else {
                 $rev = $cur + 1; $mtext = J $merged

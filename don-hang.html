@@ -125,7 +125,7 @@ function render(){
   }
   if(can&&stage==="run"&&qOk&&ph!=="da-chot"&&ph!=="cho-trien-khai") acts.push(`<button class="btn ok" data-recv title="Ghi số xưởng giao thực tế theo màu × size. Chỉ cập nhật tiến độ trong Planning, không cộng vào tồn SIXMEN">📦 Ghi nhận xưởng giao</button>`);
   if(can&&stage==="run"&&hasRecv) acts.push(`<button class="btn${r.full?" primary":""}" data-chot title="Xác nhận kết thúc giao hàng với xưởng: giao đủ, hoặc giao thiếu (không nhận tiếp phần còn lại)">🔒 Chốt giao nhận</button>`);
-  if(can&&o.arrived&&hasRecv&&!o.doneAt&&!o.cancelled) acts.push(`<button class="btn ghost" data-chot-reopen title="VD xưởng giao bổ sung sau khi đã chốt">Mở lại giao nhận</button>`);
+  if(can&&o.arrived&&hasRecv&&!o.doneAt&&!o.cancelled&&(Don.closeKind(o)!=="thieu"||canDecide())) acts.push(`<button class="btn ghost" data-chot-reopen title="VD xưởng giao bổ sung sau khi đã chốt">Mở lại giao nhận</button>`);
   if(can&&ph==="giao-du"&&Don.canFinish(o)) acts.push(`<button class="btn primary" data-tab="chung-tu" title="Ghi nhận bàn giao hồ sơ ở tab Chứng từ & Bàn giao">✓ Bàn giao hồ sơ →</button>`);
   if(ph==="giao-du"&&Don.handState(o)==="cho") acts.push(`<button class="btn${o.handover.toUser===ME()||(!o.handover.toUser&&Khung.isAdmin())?" primary":""}" data-tab="chung-tu">${Don.HAND.cho} →</button>`);
   if(can&&ph==="da-chot"&&!o.type) acts.push(`<button class="btn primary" data-guigo title="Ngay tại trang này: xuất NVL, tick việc gửi xưởng, bấm Gửi xưởng">Chuẩn bị &amp; gửi xưởng</button>`);
@@ -232,7 +232,7 @@ function render(){
         ${ms.length?`<details class="rl"><summary class="small">Gọi xưởng (${ms.length} mốc)</summary>${B("goi-xuong")}</details>`:""}</section>
       <section class="panel" id="k7"><div class="ph"><h2>7. Giao nhận</h2></div>
         <div class="nums7"><div><span>Số lượng đặt</span><b>${fmt(r.total)}</b></div><div><span>Thực giao</span><b>${fmt(r.got)}</b></div><div><span>Còn phải giao</span><b style="${r.left&&o.sentAt?"color:var(--warn)":""}">${fmt(r.left)}</b></div><div><span>Trạng thái</span><span class="ux-b ${o.arrived?"k":r.got?"b":"g"}">${o.arrived?(Don.closeKind(o)==="thieu"?"Chốt giao thiếu":"Đã chốt giao nhận"):r.count?`Giao ${r.count} đợt${r.left?" · thiếu "+fmt(r.left):""}`:"Chưa giao"}</span></div></div>
-        ${recv7?`<div class="rl">${recv7}</div>`:""}
+        ${recv7||(!canDecide()&&can&&hasRecv&&!o.arrived&&r.left&&!o.cancelled)?`<div class="rl">${recv7}${!canDecide()&&can&&hasRecv&&!o.arrived&&r.left&&!o.cancelled?` <button class="btn" data-gthieu>Báo quản lý: xưởng giao thiếu…</button>`:""}</div>`:""}
         ${recvOpen&&can&&stage==="run"?recvForm(o,r):""}${chotOpen&&can&&stage==="run"&&hasRecv?chotForm(o,r):""}
         ${o.sentAt||hasRecv?B("san-xuat"):`<div class="rl muted small">Ghi nhận giao nhận sau khi đơn đã gửi xưởng.</div>`}
         <div class="rl muted small">Số giao nhận phục vụ theo dõi sản xuất, không cộng vào tồn bán hàng (Nhanh.vn) và không thay nghiệp vụ nhập kho.</div></section>
@@ -336,9 +336,12 @@ function chotForm(o,r){
     <div>Đặt <b>${fmt(r.total)}</b> · đã nhận <b>${fmt(r.got)}</b> (${r.count} lần giao) · còn thiếu <b style="color:${r.left?"var(--crit)":"var(--ok)"}">${fmt(r.left)}</b>${r.overQty?` · giao dư <b style="color:var(--warn)">${fmt(r.overQty)}</b>`:""}</div>
     ${r.left?`<div class="small"><b>Còn thiếu:</b> ${esc(lack)}</div>`:""}${r.overQty?`<div class="small"><b>Giao dư:</b> ${esc(over)}</div>`:""}
     <div class="muted small">Số lượng đặt đã chốt giữ nguyên (không sửa cho khớp số nhận). Không cộng tồn thành phẩm, không đổi dữ liệu SIXMEN. Sau khi chốt, đơn sang bước Chứng từ &amp; Bàn giao hồ sơ (chưa Hoàn tất Planning).</div>
-    ${r.left?`<div style="display:grid;gap:8px">
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input class="field" id="chotNote" value="${esc(chotTxt.note)}" placeholder="Ghi chú (VD xưởng hẹn giao bù ngày…)" style="min-width:260px"><button class="btn" data-chot-wait>Tiếp tục chờ giao</button></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input class="field" id="chotReason" value="${esc(chotTxt.reason)}" placeholder="Lý do chốt giao thiếu (bắt buộc)" style="min-width:320px"><button class="btn primary" data-chot-thieu>Chốt giao thiếu, không nhận tiếp ${fmt(r.left)} áo</button></div></div>`
+    ${r.left?(canDecide()?`<div style="display:grid;gap:8px" data-qdb="ql">
+      <div class="small"><b>Quản lý quyết định (QĐ-B):</b> chấp nhận giao thiếu (bắt buộc lý do) hoặc yêu cầu xưởng giao bổ sung.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input class="field" id="chotNote" value="${esc(chotTxt.note)}" placeholder="Nội dung phản hồi (VD yêu cầu xưởng giao bù 100 áo trước 05/12)" style="min-width:320px"><button class="btn" data-chot-wait>Yêu cầu xưởng giao bổ sung (tiếp tục chờ)</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input class="field" id="chotReason" value="${esc(chotTxt.reason)}" placeholder="Lý do chấp nhận giao thiếu (bắt buộc)" style="min-width:320px"><button class="btn primary" data-chot-thieu>Chấp nhận giao thiếu, không nhận tiếp ${fmt(r.left)} áo</button></div></div>`
+      :`<div style="display:grid;gap:8px" data-qdb="nv"><div class="small">Còn thiếu ${fmt(r.left)} áo. Giao thiếu do <b>quản lý sản xuất phụ trách mã</b> quyết định (QĐ-B): báo quản lý, hoặc tiếp tục chờ xưởng giao.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn primary" data-gthieu>Báo quản lý: xưởng giao thiếu…</button><input class="field" id="chotNote" value="${esc(chotTxt.note)}" placeholder="Ghi chú (VD xưởng hẹn giao bù ngày…)" style="min-width:260px"><button class="btn" data-chot-wait>Tiếp tục chờ giao</button></div></div>`)
     :`<div><button class="btn primary" data-chot-du>✓ Chốt giao đủ</button></div>`}
     <div><button class="btn ghost" data-chot-close>Đóng</button></div></div>`;
 }
@@ -562,6 +565,8 @@ document.addEventListener("click",e=>{
   if(b.hasAttribute("data-maugui")){ const f=find(); if(f){ MauGui.preview(MauGui.sx(f.o,f.m,f.S),`${Don.label(f.o,f.m)}`,`Mẫu gửi xưởng · ${Don.label(f.o,f.m)}`); } return; }
   if(b.hasAttribute("data-exdoi")){ const us=((window.TOI&&TOI.users)||[]).filter(u=>u.active&&u.role!=="kho"); const pick=(prompt("Đổi người thực thi. Gõ tên đăng nhập:\n"+us.map(u=>`${u.username} · ${u.name}`).join("\n"))||"").trim().toLowerCase(); if(!pick) return;
     const u=us.find(x=>x.username===pick); if(!u){ alert("Không có tài khoản "+pick); return; } const reason=(prompt("Lý do đổi người thực thi (bắt buộc):")||"").trim(); if(!reason) return; exAct({op:"doi-thuc-thi", toUser:u.id, reason}); return; }
+  if(b.hasAttribute("data-gthieu")){ const f=find(); if(!f) return; const r=SoLuong.receiptInfo(f.o,f.S.perRoll||65), pre=`Xưởng giao thiếu: đã nhận ${fmt(r.got)}/${fmt(r.total)}, còn thiếu ${fmt(r.left)}. `;
+    Khung.vuongForm("Báo quản lý: xưởng giao thiếu · quản lý chấp nhận hoặc yêu cầu giao bổ sung",v=>exAct(Object.assign({op:"vuong-bao", loai:"tre", uu:"cao", can:"Quản lý chấp nhận giao thiếu hoặc yêu cầu xưởng giao bổ sung"},v,{text:pre+(v.text||"")}))); return; }
   if(b.hasAttribute("data-vbao")){ Khung.vuongForm("Báo vướng mắc cần Đăng Nam quyết định",v=>exAct(Object.assign({op:"vuong-bao"},v))); return; }
   if(b.dataset.vnhan){ exAct({op:"vuong-nhan", vid:b.dataset.vnhan}); return; }
   if(b.dataset.vxong){ const reply=(prompt("Cách xử lý / quyết định (ghi lại cho người thực thi):")||"").trim(); exAct({op:"vuong-xong", vid:b.dataset.vxong, reply}); return; }
@@ -609,10 +614,13 @@ function saveReceipt(){
   if(ok){ recvOpen=false; draft=null; tab="san-xuat"; render(); }
 }
 const ME=()=>Khung.me&&Khung.me.id;
+/* QĐ-B (quản lý duyệt 02/12/2026): giao thiếu thành phẩm do quản lý sản xuất phụ trách mã (hoặc Admin) quyết định; server kiểm lại (GuardPlan) */
+const canDecide=()=>{ const f=find(); return !!f&&(Khung.isAdmin()||(Khung.me&&f.m.owner===Khung.me.id)); };
 /* kind: du = chốt giao đủ · thieu = chốt giao thiếu, không nhận tiếp (bắt buộc lý do) · cho = tiếp tục chờ giao (chỉ ghi lịch sử).
    Kiểm lại trên bản mới nhất: đã có người chốt, hoặc số lần giao / số nhận đổi so với lúc mở khung → không lưu */
 function doChot(kind){
   const reason=kind==="thieu"?(($("#chotReason")||{}).value||"").trim():"", note=(($("#chotNote")||{}).value||"").trim();
+  if(kind==="thieu"&&!canDecide()){ alert("Giao thiếu do quản lý sản xuất phụ trách mã quyết định. Bấm “Báo quản lý: xưởng giao thiếu”."); return; }
   if(kind==="thieu"&&!reason){ alert("Ghi lý do chốt giao thiếu (bắt buộc)."); const el=$("#chotReason"); if(el) el.focus(); return; }
   fresh(); let ok=false;
   Don.mutate(OID,(o,S)=>{
