@@ -24,6 +24,11 @@
 .rp-list{display:grid;gap:12px}
 .rp-txt{padding:4px 14px 12px;display:grid;gap:6px;font-size:13px}.rp-txt b{color:var(--ink2)}
 .rp-codes{font-size:11.5px;color:var(--muted)}
+/* Giai đoạn B · B4 (QĐ-C): Báo cáo cuối ngày là tab đầu của Báo cáo & giám sát; các tab khác mở kpi.html đúng mục */
+.rp-tabs{display:flex;flex-wrap:wrap}
+.rp-tabs a{border:1px solid var(--line);background:var(--surface);color:var(--ink2);margin-left:-1px;padding:6px 14px;font-size:12.5px;font-weight:600;text-decoration:none}
+.rp-tabs a:first-child{margin-left:0;border-radius:7px 0 0 7px} .rp-tabs a:last-child{border-radius:0 7px 7px 0}
+.rp-tabs a.on{background:var(--accent);border-color:var(--accent);color:#fff}
 </style>
 </head>
 <body>
@@ -32,6 +37,7 @@
   <div class="col">
     <header class="topbar"><button class="menu-btn" id="menuBtn" aria-label="Mở menu">☰</button><div class="tt"><b>Báo cáo cuối ngày</b><small>Số liệu tự tổng hợp từ đơn được giao · người thực thi chỉ ghi diễn giải, nguyên nhân, việc cần hỗ trợ</small></div></header>
     <div class="content">
+      <nav class="rp-tabs" id="rpTabs" aria-label="Báo cáo"></nav>
       <div class="panel"><div class="rp-h"><label class="small">Ngày <input type="date" class="field" id="day"></label><span class="muted small" id="who"></span><span id="state" style="margin-left:auto"></span></div></div>
       <div id="mine"></div>
       <div id="others" class="rp-list"></div>
@@ -42,6 +48,9 @@
 /* V5 (anh duyệt 10/11/2026): báo cáo vận hành cuối ngày. Số liệu lấy từ giao dịch thực tế của các đơn giao cho người lập (không nhập lại).
    Lưu theo ngày + người lập + giờ gửi (server /api/baocao); gửi lại trong ngày giữ bản trước trong lịch sử */
 const $=s=>document.querySelector(s), esc=Khung.esc, fmt=Don.fmt;
+(function(){ const staffOnly=!!(Khung.me&&Khung.me.role==="staff")&&!(Khung.isQlsx?Khung.isQlsx():Khung.isAdmin());
+  const T=[["tonghop","Tổng hợp"],...(staffOnly?[]:[["kh","Nhu cầu & Kế hoạch"]]),["sx","Sản xuất"],["nvl","NVL"],["xuong","Hiệu suất xưởng"],["nv","Hiệu suất nhân viên"]];
+  const el=document.getElementById("rpTabs"); if(el) el.innerHTML=`<a class="on" href="bao-cao.html" aria-current="page">Báo cáo cuối ngày</a>`+T.map(([k,l])=>`<a href="kpi.html?sec=${k}" data-rpsec="${k}">${l}</a>`).join(""); })();
 const dayOf=ms=>{ if(!ms) return null; const d=new Date(ms); return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
 const M=[
   {k:"moi", t:"Đơn mới tiếp nhận", d:"giao trong ngày"},
