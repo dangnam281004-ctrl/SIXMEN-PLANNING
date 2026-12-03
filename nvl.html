@@ -132,7 +132,19 @@ footer{font-size:11.5px;color:var(--muted)}
 .ntab .n.r{background:var(--crit-bg);color:var(--crit)}
 .ntab[aria-selected=true]{color:var(--brand);border-bottom-color:var(--brand)}
 [data-tabs]{display:none!important}
-body[data-tab=ton] [data-tabs~=ton],body[data-tab=can-mua] [data-tabs~=can-mua],body[data-tab=dang-mua] [data-tabs~=dang-mua],body[data-tab=tai-xuong] [data-tabs~=tai-xuong]{display:grid!important}
+body[data-tab=ton] [data-tabs~=ton],body[data-tab=can-mua] [data-tabs~=can-mua],body[data-tab=dang-mua] [data-tabs~=dang-mua],body[data-tab=phan-bo] [data-tabs~=phan-bo]{display:grid!important}
+/* Giai đoạn B · B3: chi tiết đơn mua · thanh 9 bước (spec 9.4) + 2 chiều độc lập; tab Giữ, phân bổ & xuất */
+.s9{display:flex;flex-wrap:wrap;gap:4px 2px;align-items:center;font-size:12px}
+.s9 .st{display:inline-flex;align-items:center;gap:5px;color:var(--muted);padding:2px 4px}
+.s9 .st .d{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:10.5px;font-weight:700;background:var(--line);color:var(--ink2)}
+.s9 .st.done{color:var(--ok)} .s9 .st.done .d{background:var(--ok-bg);color:var(--ok)}
+.s9 .st.cur{color:var(--ink);font-weight:700} .s9 .st.cur .d{background:var(--accent);color:#fff}
+.s9 .st.bad{color:var(--crit);font-weight:700} .s9 .st.bad .d{background:var(--crit);color:#fff}
+.s9 .ar{color:var(--faint)}
+.dim2{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px}
+.qd-box{border:1px solid var(--crit);background:var(--crit-bg);border-radius:8px;padding:10px 12px;display:grid;gap:8px;font-size:12.5px}
+.pb-note{background:#e8f0fb;border:1px solid #c9dbf3;border-radius:8px;padding:10px 14px;font-size:12.5px;color:var(--ink2)}
+.t td.grp{background:var(--head);font-weight:700}
 .fx5 td.na{color:var(--faint);font-style:italic}
 
 @media (max-width:900px){
@@ -158,7 +170,7 @@ body[data-tab=ton] [data-tabs~=ton],body[data-tab=can-mua] [data-tabs~=can-mua],
   <div class="col">
     <header class="topbar">
       <button class="menu-btn" id="menuBtn" aria-label="Mở menu">☰</button>
-      <div class="tt"><b>Quản lý NVL</b><small>Tồn kho · Cần mua · Đang mua · Tại xưởng — cùng dữ liệu, cùng cách tính như trước</small></div>
+      <div class="tt"><b>Quản lý NVL</b><small>Tồn NVL · Đặt mua NVL · Theo dõi đơn NVL · Giữ, phân bổ &amp; xuất — cùng dữ liệu, cùng cách tính như trước</small></div>
       <div class="top-actions"><span id="status">Tự lưu trên máy này</span></div>
     </header>
 
@@ -173,7 +185,7 @@ body[data-tab=ton] [data-tabs~=ton],body[data-tab=can-mua] [data-tabs~=can-mua],
       <div id="planNote" data-tabs="can-mua"></div>
 
       <section id="kho" data-tabs="ton">
-        <div class="sec-head"><h2>Tồn kho NVL</h2><p class="muted small">Mặc định xem theo Ngành → Mã → NVL · bấm một mã / nhóm để mở chi tiết · món dùng chung để <b>Tất cả</b></p></div>
+        <div class="sec-head"><h2>Tồn NVL</h2><p class="muted small">Xem theo Ngành → Mã → NVL hoặc theo nhóm NVL (Vải · Bo · Phụ liệu) · Khả dụng = Tồn thực − Đã giữ · NVL đang về <b>không</b> tính vào khả dụng cho đến khi kiểm nhận đạt · "Chưa khai báo" khác 0 · không cộng tổng khác đơn vị tính</p></div>
         <div id="reqNvl"></div>
         <div id="nvlBar" style="margin-bottom:10px"></div>
         <div id="groups" style="display:grid;gap:12px"></div>
@@ -184,10 +196,7 @@ body[data-tab=ton] [data-tabs~=ton],body[data-tab=can-mua] [data-tabs~=can-mua],
         <details class="ux-fold"><summary class="ux-hint" style="cursor:pointer">Mở sổ tồn &amp; báo sai lệch (80 dòng gần nhất)</summary><div id="stockLog" style="display:grid;gap:12px;margin-top:8px"></div></details>
       </section>
 
-      <section id="ma-vach" data-tabs="ton">
-        <div class="sec-head"><h2>Mã vạch cần in</h2><p class="muted small">Theo số áo từng size của mỗi đơn · bấm Chép để gửi kho</p></div>
-        <details class="ux-fold"><summary class="ux-hint" style="cursor:pointer">Mở danh sách mã vạch (Kho tự in theo số áo từng size)</summary><div id="barcodes" style="display:grid;gap:12px;margin-top:8px"></div></details>
-      </section>
+      <!-- Giai đoạn B · B3 (prototype bản 2, mục 3): bỏ "Mã vạch cần in" khỏi Quản lý NVL — mã vạch kho tự in, không phải NVL (02/11/2026) -->
 
       <section id="thieu" data-tabs="can-mua">
         <div class="sec-head"><h2>NVL còn thiếu theo kế hoạch</h2><p class="muted small">Theo loại NVL + màu · <b>Tạo danh sách đặt mua</b> → sửa số đặt thực tế → chốt → bàn giao người thực thi</p></div>
@@ -200,7 +209,7 @@ body[data-tab=ton] [data-tabs~=ton],body[data-tab=can-mua] [data-tabs~=can-mua],
       </section>
 
       <section id="ds-nhap" data-tabs="can-mua">
-        <div class="sec-head"><h2>Danh sách mua chưa chốt</h2><p class="muted small">Bản nháp · bấm Mở để sửa số đặt, chốt và bàn giao (mở ở tab Đang mua)</p></div>
+        <div class="sec-head"><h2>Yêu cầu chờ chốt / bàn giao</h2><p class="muted small">Bản nháp · bấm Mở để sửa số đặt, chốt và bàn giao (mở ở tab Theo dõi đơn NVL) · mỗi nhóm NVL là 1 đơn mua, 1 PO riêng</p></div>
         <div id="draftLists"></div>
       </section>
 
@@ -209,8 +218,12 @@ body[data-tab=ton] [data-tabs~=ton],body[data-tab=can-mua] [data-tabs~=can-mua],
         <div id="buyLists" style="display:grid;gap:10px"></div>
       </section>
 
-      <section id="o-xuong" data-tabs="tai-xuong">
-        <div class="sec-head"><h2>NVL tại xưởng</h2><p class="muted small">Không cộng vào tồn khả dụng của kho SIXMEN · Còn dư = Đã xuất − Đã sử dụng (ước tính theo định mức) − Trả lại · dư chỉ tính cho đơn sau của xưởng đó khi Kho / Admin đã xác nhận dùng được</p></div>
+      <section id="giu-pb" data-tabs="phan-bo">
+        <div id="pbBody" style="display:grid;gap:14px"></div>
+      </section>
+
+      <section id="o-xuong" data-tabs="phan-bo">
+        <div class="sec-head"><h2>Đã xuất sang xưởng · NVL tại xưởng</h2><p class="muted small">Không cộng vào tồn khả dụng của kho SIXMEN · Còn dư = Đã xuất − Đã sử dụng (ước tính theo định mức) − Trả lại · dư chỉ tính cho đơn sau của xưởng đó khi Kho / Admin đã xác nhận dùng được</p></div>
         <div id="atFactory" style="display:grid;gap:12px"></div>
       </section>
 
