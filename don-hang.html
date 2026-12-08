@@ -107,6 +107,7 @@ function render(){
   if(canP&&stage==="run"&&!hasRecv&&!o.qlvh) acts.push(`<button class="btn" data-reopen title="Đưa đơn về Kế hoạch để sửa">Mở lại kế hoạch</button>`);
   if(canP&&(o.closed||o.type)&&!o.nvlOut&&!o.cancelled&&(!hasRecv||Khung.isAdmin())) acts.push(`<button class="btn ghost" data-cancel${hasRecv?` title="Chỉ Admin: đơn đã ghi nhận giao, huỷ vẫn giữ lịch sử giao"`:""}>Huỷ đơn</button>`);   // 08/12: Admin huỷ được cả đơn đã ghi nhận giao (trừ đơn đã xuất NVL)
   if(canP&&o.cancelled) acts.push(`<button class="btn" data-uncancel>Khôi phục đơn</button>`);
+  if(Khung.isAdmin()&&o.cancelled) acts.push(`<button class="btn ghost" data-del style="color:#b42318" title="Chỉ Admin · chỉ đơn đã huỷ: xoá hẳn khỏi hệ thống (đơn nhập sai / dữ liệu thử)">Xoá đơn</button>`);   // 08/12: xoá hẳn = huỷ trước rồi mới xoá
   /* UX-2: chỉ 1 nút chính (xanh dương) ở đầu trang = việc của bước hiện tại; các nút khác giữ nguyên chức năng, chỉ đổi kiểu */
   { const sp=Don.steps(o,S), ck=sp&&sp.cur?sp.cur.k:null;
     const isPri=a=>ck==="sx"?(v3&&!o.ackAt&&!hasRecv?/\sdata-ack[\s>]/.test(a):!o.startedAt&&!o.type&&!hasRecv&&(v3||o.flow===2)?/\sdata-start[\s>]/.test(a):/\sdata-recv[\s>]/.test(a))
@@ -672,6 +673,21 @@ document.addEventListener("click",e=>{
     ctEdit(t,null,(o,x)=>{ if(x.list.length) return false; x.na={at:Date.now(), by:ME(), reason}; ctLog(o,{t, act:"na", reason}); }); return; }
   if(b.dataset.ctnaOff){ if(!Khung.isAdmin()) return; const t=b.dataset.ctnaOff; const reason=(prompt("Bỏ “Không áp dụng”? Ghi lý do (bắt buộc):")||"").trim(); if(!reason) return;
     ctEdit(t,null,(o,x)=>{ if(!x.na) return false; ctLog(o,{t, act:"bo-na", prev:x.na, reason}); delete x.na; }); return; }
+  /* 08/12: Xoá hẳn đơn đã huỷ (chỉ Admin). Chặn khi còn DS mua NVL đang mở / NVL đang giữ của đơn. Ghi 1 dòng vào delLog của kế hoạch (người, giờ, lý do, PO). */
+  if(b.hasAttribute("data-del")){ const f=find(); if(!f||!Khung.isAdmin()||!f.o.cancelled) return;
+    const N=readN(), lab=Don.label(f.o,f.m);
+    const ds=(N.buyLists||[]).filter(B=>(B.status==="nhap"||NV.LIST_OPEN.includes(B.status))&&(B.lines||[]).some(l=>(l.src||[]).some(s=>s.id===f.o.id)));
+    if(ds.length){ alert(`Không xoá được: đơn còn danh sách mua NVL đang mở (${ds.map(B=>B.no).join(", ")}).\nỞ Đặt mua NVL: huỷ dòng hoặc để thành tồn chung trước, rồi xoá đơn.`); return; }
+    if(Object.keys(NV.heldOf(N,f.o).kho||{}).length){ alert("Không xoá được: đơn còn NVL đang giữ. Nhả NVL của đơn trước, rồi xoá."); return; }
+    if(!confirm(`XOÁ HẲN đơn ${lab}?\nĐơn biến mất khỏi mọi danh sách, Tổng quan, Báo cáo. Không khôi phục được trên giao diện (chỉ lấy lại được từ bản lưu của server).\nChỉ dùng cho đơn nhập sai / dữ liệu thử. Muốn giữ lại để xem thì chỉ cần Huỷ.`)) return;
+    const reason=(prompt(`Ghi lý do xoá đơn ${lab} (bắt buộc):`)||"").trim(); if(!reason) return;
+    let ok=false;
+    Don.mutate(OID,(o,S,p)=>{ if(!o.cancelled) return false;
+      for(const sec of ["orders","gapOrders"]){ const i=(p[sec]||[]).indexOf(o); if(i>=0){ p[sec].splice(i,1); ok=true; } }
+      if(!ok) return false;
+      (S.delLog=S.delLog||[]).push({id:o.id, label:lab, model:f.m.key, po:Don.poTxt(o)||"", qty:SoLuong.receiptInfo(o,S.perRoll||65).total, by:ME(), at:Date.now(), reason, cancelled:o.cancelled}); });
+    if(!ok) return;
+    const t0=Date.now(), go=()=>{ if(localStorage.getItem("_dirty_"+Don.KEY)&&Date.now()-t0<8000) return setTimeout(go,200); location.href="theo-doi.html"; }; go(); return; }
   if(b.hasAttribute("data-uncancel")){ if(!confirm("Khôi phục đơn đã huỷ? Đơn sẽ trừ lại vào Cần đặt.")) return;
     Don.mutate(OID,o=>{ (o.cancelLog=o.cancelLog||[]).push({...o.cancelled, restoredAt:Date.now(), restoredBy:ME()}); delete o.cancelled; }); return; }
   if(b.hasAttribute("data-reopen")){ const f0=find(); if(f0&&f0.o.qlvh){ alert("Đơn đã được xác nhận QLVH duyệt PO: không mở lại kế hoạch được (PO trên ERP đã duyệt theo số này). Nếu bấm nhầm, Admin bỏ xác nhận trước."); return; }
