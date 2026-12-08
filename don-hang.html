@@ -105,7 +105,7 @@ function render(){
   if(can&&ph==="cho-trien-khai") acts.push(`<button class="btn primary" data-start title="Ghi ngày xưởng báo bắt đầu may thực tế; mốc gọi xưởng tính từ ngày này">✓ Xưởng đã bắt đầu</button>`);
   if(canP&&stage==="pending") acts.push(`<a class="btn primary" href="ke-hoach.html?m=${m.key}">Mở ở Kế hoạch →</a>`);
   if(canP&&stage==="run"&&!hasRecv&&!o.qlvh) acts.push(`<button class="btn" data-reopen title="Đưa đơn về Kế hoạch để sửa">Mở lại kế hoạch</button>`);
-  if(canP&&(o.closed||o.type)&&!o.nvlOut&&!o.cancelled&&!hasRecv) acts.push(`<button class="btn ghost" data-cancel>Huỷ đơn</button>`);
+  if(canP&&(o.closed||o.type)&&!o.nvlOut&&!o.cancelled&&(!hasRecv||Khung.isAdmin())) acts.push(`<button class="btn ghost" data-cancel${hasRecv?` title="Chỉ Admin: đơn đã ghi nhận giao, huỷ vẫn giữ lịch sử giao"`:""}>Huỷ đơn</button>`);   // 08/12: Admin huỷ được cả đơn đã ghi nhận giao (trừ đơn đã xuất NVL)
   if(canP&&o.cancelled) acts.push(`<button class="btn" data-uncancel>Khôi phục đơn</button>`);
   /* UX-2: chỉ 1 nút chính (xanh dương) ở đầu trang = việc của bước hiện tại; các nút khác giữ nguyên chức năng, chỉ đổi kiểu */
   { const sp=Don.steps(o,S), ck=sp&&sp.cur?sp.cur.k:null;
@@ -587,6 +587,10 @@ document.addEventListener("click",e=>{
     Don.mutate(OID,o=>{ if(!o.arrived||o.doneAt) return false; (o.recvLog=o.recvLog||[]).push({at:Date.now(), by:ME(), act:"mo-lai", reason, prev:o.recvClose||{legacy:true, date:o.arrived}}); delete o.recvClose; delete o.arrived; });
     tab="san-xuat"; history_replace(); render(); return; }
   if(b.hasAttribute("data-cancel")){ const f=find(); if(f&&f.o.nvlOut){ alert("Đơn đã xuất NVL cho xưởng: không được huỷ, chỉ điều chỉnh tỉ lệ size."); return; }
+    const rc=f?SoLuong.validReceipts(f.o).length:0;
+    if(rc){ if(!Khung.isAdmin()){ alert("Đơn đã ghi nhận giao: chỉ Admin được huỷ."); return; }
+      const ri=SoLuong.receiptInfo(f.o,f.S.perRoll||65);
+      if(!confirm(`Đơn này đã ghi nhận giao ${Don.fmt(ri.got)}/${Don.fmt(ri.total)} (${rc} lần giao).\nHuỷ đơn: đơn chuyển sang "Đã huỷ", không còn tính vào việc đang làm, Cần đặt, Tổng quan, Báo cáo.\nLịch sử giao, chứng từ, nhật ký vẫn giữ để xem lại; có thể Khôi phục đơn.\n\nTiếp tục?`)) return; }
     const reason=(prompt("Huỷ đơn này? Đơn huỷ không trừ vào Cần đặt nữa nhưng vẫn giữ lại để xem. NVL đang giữ được nhả hết.\nGhi lý do (bắt buộc):")||"").trim(); if(!reason) return;
     const held=f&&Object.keys(NV.heldOf(readN(),f.o).kho||{}).length>0;
     Don.mutate(OID,o=>{ if(o.nvlOut) return false; o.cancelled={at:Date.now(), date:Don.today(), reason, by:ME()}; });
