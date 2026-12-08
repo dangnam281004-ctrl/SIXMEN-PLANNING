@@ -493,7 +493,7 @@
       b:!ready && L.some(function(B){ return ["nhap", "chua-bg", "tra-lai"].indexOf(buyBg(B)) >= 0; })};
   }
   /* Trạng thái đơn mua NVL (mỗi đơn đúng 1), giống ô trạng thái tab Đang mua (nvl-trang stOf + dsSt) */
-  var BUY_STAGE = {nhap:"Nháp", "chua-bg":"Chờ bàn giao", "cho-nhan":"Chờ tiếp nhận", "tra-lai":"Bị trả lại", "cho-po":"Chờ PO", "cho-qlvh":"Chờ QLVH", "cho-ncc":"Chờ gửi NCC", "dang-giao":"Đang giao", "cho-kn":"Chờ kiểm nhận", "cho-hs":"Chờ hồ sơ", xong:"Hoàn tất", huy:"Đã huỷ"};
+  var BUY_STAGE = {nhap:"Nháp", "chua-bg":"Chờ bàn giao", "cho-nhan":"Chờ tiếp nhận", "tra-lai":"Bị trả lại", "cho-po":"Chờ PO", "cho-qlvh":"Chờ duyệt", "cho-ncc":"Chờ đặt NCC", "dang-giao":"Đã đặt · đang về", "cho-kn":"Chờ kiểm nhận", "cho-hs":"Về đủ · chờ hồ sơ", xong:"Hoàn thành", huy:"Đã huỷ"};
   function buyStage(B){
     if (B.status === "huy") return "huy"; if (B.doneAt) return "xong";
     if (B.status === "nhap"){ var bs = buyBg(B); if (bs !== "nhan") return bs; return !B.po ? "cho-po" : !B.qlvh ? "cho-qlvh" : "cho-ncc"; }

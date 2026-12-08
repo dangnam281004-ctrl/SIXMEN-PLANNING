@@ -52,6 +52,9 @@ details.bkd>summary .tog{margin-left:auto;text-transform:none;letter-spacing:0;f
 .tq-grp{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:10px 12px;display:grid;gap:8px;align-content:start}
 .tq-grp .gl{font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
 .tq-grp .ux-kpis{grid-template-columns:repeat(auto-fit,minmax(128px,1fr))}
+/* B5 (UI-01): khu A–D · tiêu đề có tổng việc khu A, ghi chú quy tắc đếm */
+.tq-grp .gl .n{text-transform:none;letter-spacing:0;color:var(--crit)}
+.tq-grp .gn{font-size:11.5px;color:var(--muted)} .tq-grp .gn a{color:var(--accent)}
 .chips5{display:flex;flex-wrap:wrap;gap:4px}
 .ic{display:inline-block;border-radius:99px;padding:1px 8px;font-size:11.5px;font-weight:600;line-height:1.6;white-space:nowrap;border:1px solid transparent}
 .ic.r{background:var(--crit-bg,#fdecea);color:var(--crit,#c62828)}.ic.o{background:var(--warn-bg,#fff4e0);color:var(--warn,#b26a00)}.ic.g{background:var(--line);color:var(--ink2)}.ic.b{background:var(--accent-bg,#e8f0fe);color:var(--accent,#1f5fae)}.ic.k{background:#e7f5ec;color:var(--ok,#1e7d45)}
@@ -74,14 +77,15 @@ button.ic{cursor:pointer;font:inherit;font-size:11.5px;font-weight:700}
       <div id="rptWarn"></div>
       <div style="display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center"><div class="hi" id="hi"></div><div class="bellbar" id="bell"></div><div id="rptState" style="margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center"></div></div>
       <div class="ux-kpis" id="tiles"></div>
-      <div class="panel" id="buySoon" hidden></div>
+      <div class="panel" id="arrive"></div>
       <div class="panel" id="moiBox" hidden></div>
+      <div class="panel" id="buySoon" hidden></div>
       <div class="panel" id="vuongBox"></div>
       <div class="grid2">
-        <div class="panel"><div class="ph"><h2>Việc cần làm</h2><span class="muted small" id="tcount"></span></div><div id="tasks"></div></div>
+        <div class="panel"><div class="ph"><h2 id="taskTitle">Việc cần làm</h2><span class="muted small" id="tcount"></span></div><div id="tasks"></div></div>
         <div class="panel"><div class="ph"><h2>Lịch 7 ngày tới</h2></div><div id="week"></div></div>
       </div>
-      <div class="panel" id="arrive"></div>
+      <div class="panel" id="waitOther" hidden></div>
       <div class="panel"><div class="ph"><h2 id="exTitle">Đơn đang thực hiện</h2><span class="muted small" id="exCount"></span></div><div class="scroll" id="exList"></div></div>
     </div>
   </div>
@@ -102,11 +106,15 @@ function render(){
   const byDue=(a,b)=>(a.v.due||"9999").localeCompare(b.v.due||"9999")||b.x.sev-a.x.sev;
   Object.values(B).forEach(a=>a.sort(byDue));
   const qp=V.filter(y=>/QLVH|mã PO/.test(y.x.tag)).length;
+  $("#taskTitle").textContent=isExecUser()?"Công việc của tôi · ưu tiên hôm nay":"Việc cần làm";
   $("#hi").innerHTML=L.length?`Có <b style="color:${B["qua-han"].length?"var(--crit)":"inherit"}">${B["qua-han"].length} việc quá hạn / gấp</b> và <b>${B["hom-nay"].length} việc cần làm hôm nay</b>${B["theo-doi"].length?` · ${B["theo-doi"].length} việc sắp tới`:""}.`:"Không có việc gì cần xử lý theo bộ lọc này.";
   { const D=dash(S,list,t);   /* V5.4: Admin / quản lý thấy 4 nhóm ô; nhân viên giữ 1 hàng ô như V5.3 */
-    if(D.length&&D[0].group){ $("#tiles").className="tq-groups"; $("#tiles").innerHTML=D.map(g=>`<div class="tq-grp" data-grp="${esc(g.group)}"><div class="gl">${esc(g.group)}</div><div class="ux-kpis">${kpiHtml(g.tiles)}</div></div>`).join(""); }
+    if(D.length&&D[0].group){ $("#tiles").className="tq-groups"; $("#tiles").innerHTML=D.map(g=>`<div class="tq-grp" data-grp="${esc(g.group)}" data-area="${g.area}"><div class="gl">${g.area} · ${esc(g.group)}${g.sum!=null?` <span class="n">· ${g.sum} việc</span>`:""}</div><div class="ux-kpis">${kpiHtml(g.tiles)}</div>${g.note?`<div class="gn">${g.note}</div>`:""}</div>`).join("");
+      /* B5 (UI-01): 1 câu đầu trang = tổng khu A · quá hạn · chưa tiếp nhận, cùng số với ô */
+      const sA=D[0].sum, P=exPreds(S,t), Lx=exBase(list), q=Lx.filter(P.quahan[0]).length, mo=Lx.filter(P.moi[0]).length;
+      $("#hi").innerHTML=`Hôm nay có <b style="color:${sA?"var(--crit)":"inherit"}" data-hi="a">${sA} việc cần quản lý quyết định</b> (khu A) · <b data-hi="qh">${q} đơn quá hạn</b> (giao · tiếp nhận · PO) · <b data-hi="moi">${mo} đơn chưa được tiếp nhận</b>.`; }
     else { $("#tiles").className="ux-kpis"; $("#tiles").innerHTML=kpiHtml(D); } }
-  renderBell(S,list,t); renderBuySoon(); renderArrive(S);
+  renderBell(S,list,t); renderBuySoon(); renderArrive(S); renderWait(S,list);
   $("#tcount").textContent=L.length?`${L.length} việc · sắp theo hạn`:"";
   renderExec(S,list,t); renderVuong(S); renderMoi(S); rptCheck(); rptTile();
   const row=({x,v})=>{ const can=!v.mk||Khung.canEdit(v.mk)||(v.o&&Don.isMyExec(v.o))||x.ownerText==="Admin"||/Xác nhận nhận hồ sơ/.test(x.tag), late=v.due&&v.due<t;
@@ -159,39 +167,89 @@ function dash(S,list,t){
   const L=exBase(list), P=exPreds(S,t), c=k=>L.filter(P[k][0]).length;
   const T=(k,l,d,tone)=>({v:c(k),l,d,tone,go:"ex:"+k});
   let NN={}; try { NN=JSON.parse(localStorage.getItem("nvl-v3"))||{}; } catch(e) {}
-  const me=Khung.me&&Khung.me.id, BL=(NN.buyLists||[]).filter(B=>B.status!=="huy"&&!B.doneAt&&(!isExecUser()||(B.giao&&B.giao.user===me)));
+  const me=Khung.me&&Khung.me.id, ALL=(NN.buyLists||[]), BL=ALL.filter(B=>B.status!=="huy"&&!B.doneAt&&(!isExecUser()||(B.giao&&B.giao.user===me)));
   const nTre=BL.filter(B=>Don.buyLate(B)).length, nHs=BL.filter(B=>Don.buyHsLate(B)>0).length, nV=Don.tasks(S).filter(x=>x.vuong).length;
-  if(isExecUser()) return [
-    T("moi","Chờ tiếp nhận","đã bàn giao, tiếp nhận hoặc trả lại","r"), T("po0","Chờ tạo PO","chưa nhập mã PO nào · tạo 2 PO trên ERP","o"), T("po1","Thiếu 1 trong 2 mã PO","nhập đủ PO 1 và PO 2","o"), T("qlvh","Chờ QLVH ký, duyệt","đủ 2 PO, chờ QLVH","o"),
-    T("gui","Cần gửi xưởng","QLVH đã duyệt, chưa gửi","o"), T("goi","Đến lịch liên hệ xưởng","mốc gọi hôm nay / quá hạn","o"), T("tre","Chậm tiến độ","quá ngày xưởng hẹn giao","r"),
-    T("hs","Hồ sơ chưa hoàn thành","chứng từ, hoá đơn, bàn giao","o"),
-    {v:nTre,l:"NVL · NCC trễ hẹn",d:"đơn mua NVL được giao cho tôi",tone:"r",go:"dat-mua.html?w=tre"}, {v:nHs,l:"NVL · hồ sơ quá hạn",d:"quá 3 ngày sau khi nhận đủ",tone:"r",go:"dat-mua.html?w=hsqh"}];
-  /* V5.4 Đợt 1 (anh duyệt 17/11/2026): 4 nhóm theo câu hỏi người quản lý cần trả lời. Mọi ô có số đều mở đúng danh sách (UX1), số trên ô = số dòng */
+  /* B5: đơn mua NVL theo đúng nhóm / cảnh báo của Quản lý NVL › Theo dõi đơn NVL (cùng khoá st / w, nhân viên: đơn giao cho mình = mặc định của trang đó) */
+  const MB=isExecUser()?ALL.filter(B=>B.giao&&B.giao.user===me):ALL, BS=MB.map(B=>Don.buyStage(B)), bs=k=>BS.filter(s=>s===k).length;
+  const TB=(k,l,d,tone)=>({v:bs(k),l,d,tone,go:"nvl.html?tab=dang-mua&st="+k});
+  const wMp=B=>NV.LIST_OPEN.includes(B.status)&&(B.lines||[]).reduce((a,l)=>a+NV.lineGot(l),0)>1e-9&&(B.lines||[]).reduce((a,l)=>a+NV.lineLeft(l),0)>1e-9;
+  const wBgt=B=>Khung.vuongOpen(B.vuong).some(v=>/^NCC giao thiếu/i.test(String(v.text||"")))&&!B.shortClose&&!B.doneAt;
+  const nSoon=BL.filter(B=>Don.buyAlerts(B).some(a=>a.k==="ncc-sap")).length;
+  if(isExecUser()){
+    /* B5 (UI-02): chỉ việc được giao cho tôi; không có nút quyết định của quản lý */
+    const M=moiItems(S);
+    return [
+      {v:M.O.length+M.BL.length,l:"Việc mới · chờ tiếp nhận",d:"đơn sản xuất + đơn mua NVL vừa bàn giao · → danh sách",tone:"r",go:"#moiBox",k:"nv-moi"},
+      T("po0","Chờ tạo PO","chưa nhập mã PO nào · tạo 2 PO trên ERP","o"), T("po1","Thiếu 1 trong 2 mã PO","nhập đủ PO 1 và PO 2","o"), TB("cho-po","NVL · Chờ PO","đơn mua đã tiếp nhận, chờ tạo PO","o"),
+      T("qlvh","Chờ QLVH ký, duyệt","đủ 2 PO, chờ QLVH","b"), TB("cho-qlvh","NVL · Chờ duyệt","có PO, chờ QLVH ký, duyệt","b"), TB("cho-ncc","NVL · Chờ đặt NCC","QLVH đã duyệt, chưa gửi đặt NCC","o"),
+      T("gui","Cần gửi xưởng","QLVH đã duyệt, chưa gửi","o"), T("goi","Đến lịch liên hệ xưởng","mốc gọi hôm nay / quá hạn","o"),
+      T("chay","Đang theo dõi · đang sản xuất","đã gửi xưởng, chưa chốt giao nhận","b"), TB("dang-giao","NVL · Đã đặt · đang về","đã đặt NCC, chưa nhận đủ","b"),
+      T("sap","Hàng sắp đến hạn giao",`≤ ${Don.CFG54.sxDays} ngày`,"o"), {v:nSoon,l:"NVL sắp đến ngày về",d:`≤ ${Don.CFG54.nvlDays} ngày, còn hàng chưa về · → danh sách`,tone:"o",go:"#buySoon"},
+      T("tre","Chậm tiến độ","quá ngày xưởng hẹn giao","r"), {v:nTre,l:"NVL · trễ hạn",d:"đơn mua NVL được giao cho tôi",tone:"r",go:"nvl.html?tab=dang-mua&w=tre"},
+      {v:nV,l:"Vướng mắc chờ quản lý",d:"đã báo, quản lý quyết định · → danh sách",tone:"r",go:"#vuongBox"},
+      T("hs","Hồ sơ chưa hoàn thành","chứng từ, hoá đơn, bàn giao","o"), {v:nHs,l:"NVL · hồ sơ quá hạn",d:"quá 3 ngày sau khi nhận đủ",tone:"r",go:"nvl.html?tab=dang-mua&w=hsqh"}];
+  }
+  /* B5 (UI-01, spec 10.2 · prototype bản 2): 4 khu A–D + E Lịch hàng về. Mỗi hồ sơ chỉ ở 1 ô trong 1 khu; SKU nguy hiểm và KHTL đủ ĐK chờ chốt chỉ ở khu A.
+     Giữ nguyên định nghĩa từng ô (V5.4 Đợt 1, CR07). Mọi ô có số đều mở đúng danh sách (UX1) */
   const A=k=>ALTBASE[k](list).length, CF=Don.CFG54;
   const nNhan=L.filter(x=>P.moi[0](x)&&ISS(x,S).some(i=>i.k==="qua-han-nhan")).length, nPo=L.filter(x=>P.po[0](x)&&ISS(x,S).some(i=>i.k==="po"&&i.rank===1)).length;
-  const nSoon=BL.filter(B=>Don.buyAlerts(B).some(a=>a.k==="ncc-sap")).length;
   const K=skuCount(), PG=Don.periodProgress(S), vis=Khung.models().filter(m=>Khung.visible(m.key)&&Khung.match(m.name,m.code,Khung.aliasOf(m))), nKy=vis.filter(m=>PG.list[m.key]&&PG.list[m.key].k!=="du").length;
-  /* CR07 P1-12 (quản lý duyệt 25/11/2026): KHTL đủ điều kiện / thiếu NVL chưa có đơn mua — cùng quy tắc thẻ Kế hoạch (Don.khtlState = khtlRd) */
   const KH=list.filter(x=>Don.isPlan(x.o)&&!x.o.cancelled).map(x=>Don.khtlState(x.m.key,x.o,S,NN)), nKhR=KH.filter(k=>k.ready).length, nKhA=KH.filter(k=>k.a).length;
-  /* P1-14: tình trạng đơn mua NVL (mỗi đơn 1 trạng thái, giống ô tab Đang mua) → mở đúng ô lọc tab Đang mua */
-  const BS=(NN.buyLists||[]).map(B=>Don.buyStage(B)), bs=k=>BS.filter(s=>s===k).length, open=(NN.buyLists||[]).filter(B=>NV.LIST_OPEN.includes(B.status));
-  const nAff=KH.filter(k=>k.kind==="gc"&&["thieu-chua-mua","dang-mua","ve-mot-phan"].includes(k.st)).length;   // = lọc "nvl" ở Kế hoạch tương lai (đơn đã chốt thiếu NVL: ô Thiếu NVL ở nhóm Rủi ro)
-  const TB=(k,l,d,tone)=>({v:bs(k),l,d,tone,go:"nvl.html?tab=dang-mua&st="+k});
-  return [
-    {group:"Cần tôi quyết định", tiles:[T("tra","Bị trả lại","→ xử lý & bàn giao lại","r"), {v:nV,l:"Vướng mắc mở",d:"→ danh sách vướng mắc (đơn SX + đơn mua NVL)",tone:"r",go:"#vuongBox"},
-      T("chuabg","Chờ bàn giao","đã chốt, chưa bàn giao · → danh sách","o"), {v:A("kh"),l:"Kế hoạch chờ chốt",d:"đơn đang lập · → danh sách",tone:"o",go:"ex:kh"},
+  const nAff=KH.filter(k=>k.kind==="gc"&&["thieu-chua-mua","dang-mua","ve-mot-phan"].includes(k.st)).length;
+  /* "NVL đã về · chờ giữ": cùng công thức ô của Quản lý NVL › Giữ, phân bổ & xuất (hệ thống không tự giữ) */
+  let nGiu=0; try { nGiu=NV.allGC(S).filter(x=>NV.needsNvl(x.o)).map(x=>NV.check(NN,S,x.m,x.o)).filter(C=>C.status==="chua-giu").length; } catch(e){ console.error(e); }
+  const tA=[{v:K.danger,l:"SKU nguy hiểm",d:`trong ${K.n} SKU cần đặt · → Kế hoạch › SKU`,tone:"r",go:"ke-hoach.html#sku",k:"sku-nh"},
+      T("tra","Bị trả lại","đơn sản xuất · → xử lý & bàn giao lại","r"), TB("tra-lai","NVL · Bị trả lại","đơn mua NVL nhân viên trả lại","r"),
+      {v:nV,l:"Vướng mắc cần quyết định",d:"đơn SX + đơn mua NVL · → danh sách",tone:"r",go:"#vuongBox"},
+      {v:A("kh"),l:"Kế hoạch chờ chốt",d:"đơn đang lập · → danh sách",tone:"o",go:"ex:kh"},
       {v:nKhR,l:"KHTL đủ điều kiện chờ chốt",d:"không tự chốt · → Kế hoạch tương lai",tone:"k",go:"ke-hoach.html?v=khtl&kf=ready",k:"khtl-du"},
-      {v:nKhA,l:"KHTL thiếu NVL chưa có đơn mua",d:"gia công · → Kế hoạch tương lai (chưa đủ ĐK)",tone:"r",go:"ke-hoach.html?v=khtl&kf=nvla",k:"khtl-a"}]},
-    {group:"Đang chờ người khác · đang chạy", tiles:[T("moi","Chờ tiếp nhận",`${nNhan} quá ${CF.nhanHours} giờ · → danh sách`,"b"), T("po","Chờ PO ERP",`${nPo} quá ${CF.poHours/24} ngày · → danh sách`,"b"), T("qlvh","Chờ QLVH ký, duyệt","đủ 2 mã PO · → danh sách","b"),
-      T("gui2","Chờ gửi xưởng","QLVH đã duyệt, chưa gửi · → danh sách","b"), T("chay","Đang sản xuất","đã gửi xưởng, chưa chốt giao nhận · → danh sách","b")]},
-    {group:"Đơn mua NVL", tiles:[TB("nhap","NVL · Nháp chờ quyết định","số đặt chưa chốt","o"), TB("chua-bg","NVL · Chờ bàn giao","đã chốt, chưa bàn giao","o"), TB("tra-lai","NVL · Bị trả lại","nhân viên trả lại, chờ xử lý","r"), TB("cho-nhan","NVL · Chờ tiếp nhận","đã bàn giao","b"),
-      TB("cho-po","NVL · Chờ PO","đã tiếp nhận","b"), TB("cho-qlvh","NVL · Chờ QLVH","có PO, chờ duyệt","b"), {v:bs("dang-giao"),l:"NVL · Đã đặt, đang chờ về",d:`${open.filter(B=>B.status==="nhan-mot-phan").length} về một phần · ${bs("cho-kn")} chờ kiểm nhận`,tone:"b",go:"nvl.html?tab=dang-mua&st=dang-giao",k:"nvl-ve"},
-      {v:(NN.buyLists||[]).filter(B=>B.shortClose&&B.status!=="huy").length,l:"NVL · Giao thiếu",d:"đã chốt nhận thiếu",tone:"o",go:"nvl.html?tab=dang-mua&w=gt"}, {v:nAff,l:"Kế hoạch bị ảnh hưởng do NVL",d:"KHTL gia công đang thiếu / chờ NVL · → Kế hoạch tương lai",tone:"r",go:"ke-hoach.html?v=khtl&kf=nvl",k:"nvl-aff"}]},
-    {group:"Rủi ro", tiles:[T("quahan","Quá hạn","giao · tiếp nhận · PO · → danh sách","r"), T("sap","Sắp đến hạn giao",`≤ ${CF.sxDays} ngày · → danh sách`,"o"), T("nvl54","Thiếu NVL","đơn gia công chưa đủ NVL · → danh sách","r"),
-      {v:nTre,l:"NVL · NCC trễ hẹn",d:"→ Đơn mua NVL › NCC trễ",tone:"r",go:"dat-mua.html?w=tre"}, {v:nSoon,l:"NVL · sắp đến ngày về",d:`≤ ${CF.nvlDays} ngày, còn hàng chưa về · → danh sách`,tone:"o",go:"#buySoon"},
-      T("ct54","Thiếu chứng từ","đã có lần giao · → danh sách","o"), {v:nHs,l:"NVL · hồ sơ quá hạn",d:"→ Đơn mua NVL › hồ sơ quá hạn",tone:"r",go:"dat-mua.html?w=hsqh"}]},
-    {group:"Kế hoạch", tiles:[{v:K.n,l:"SKU cần đặt",d:`${K.danger} nguy hiểm · → Kế hoạch › SKU`,tone:K.danger?"r":"o",go:"ke-hoach.html#sku"},
-      {v:nKy,l:"Mã chưa đủ dữ liệu kỳ",d:`${PG.du}/${PG.total} mã đủ · → Phân tích nhu cầu`,tone:"o",go:"check-hero.html?mf=ky"}, {v:A("khtl"),l:"Kế hoạch tương lai",d:"→ danh sách",tone:"b",go:"ex:khtl"}]}];
+      {v:nGiu,l:"NVL đã về · chờ giữ",d:"đủ tồn khả dụng, chưa giữ · hệ thống không tự giữ",tone:"o",go:"nvl.html?tab=phan-bo#giu-pb",k:"nvl-giu"},
+      {v:nKhA,l:"KHTL thiếu NVL chưa có đơn mua",d:"gia công · → Kế hoạch tương lai (chưa đủ ĐK)",tone:"r",go:"ke-hoach.html?v=khtl&kf=nvla",k:"khtl-a"},
+      TB("nhap","NVL · Nháp chờ quyết định","yêu cầu đặt NVL, số đặt chưa chốt","o"), TB("chua-bg","NVL · Chờ bàn giao","đã chốt, chưa bàn giao người thực thi","o"),
+      T("chuabg","Đơn SX chờ bàn giao","đã chốt, chưa bàn giao · → danh sách","o")];
+  const sumA=tA.reduce((a,x)=>a+(+x.v||0),0);
+  return [
+    {area:"A", group:"Cần quản lý xử lý", sum:sumA, tiles:tA,
+      note:`Mã cần lập kế hoạch: xem <a href="ke-hoach.html">Kế hoạch › Nhu cầu cần xử lý</a> (số chính thức, theo phiên bản Cần đặt đang dùng).`},
+    {area:"B", group:"Cảnh báo", tiles:[{v:nKy,l:"Mã chưa đủ dữ liệu kỳ",d:`kỳ ${Don.thu(PG.due)} ${Don.dm(PG.due)} · lịch T2–T4–T6 · ${PG.du}/${PG.total} mã đủ`,tone:"o",go:"check-hero.html?mf=ky"},
+      {v:Math.max(0,K.n-K.danger),l:"Nguy cơ thiếu hàng",d:"SKU cần đặt chưa tới mức nguy hiểm · → Kế hoạch › SKU",tone:"o",go:"ke-hoach.html#sku",k:"sku-ng"},
+      T("nvl54","Thiếu NVL","đơn gia công đã chốt chưa đủ NVL · → danh sách","r"),
+      T("quahan","Quá hạn","giao · tiếp nhận · PO · → danh sách","r"),
+      {v:nTre,l:"Đơn NVL trễ hạn",d:"quá ngày NCC hẹn, còn hàng chưa về",tone:"r",go:"nvl.html?tab=dang-mua&w=tre"},
+      {v:MB.filter(wBgt).length,l:"NVL báo giao thiếu · chờ quản lý",d:"chấp nhận giao thiếu / yêu cầu giao bổ sung",tone:"r",go:"nvl.html?tab=dang-mua&w=bgt",k:"nvl-bgt"},
+      {v:nHs,l:"NVL · hồ sơ quá hạn",d:"quá 3 ngày sau khi nhận đủ",tone:"r",go:"nvl.html?tab=dang-mua&w=hsqh"}],
+      note:"SKU nguy hiểm và KHTL đủ điều kiện chờ chốt chỉ đếm ở khu A. Quá hạn tiếp nhận / PO đếm ở đây, số đơn đang chờ ở khu C."},
+    {area:"C", group:"Tình hình sản xuất", tiles:[T("moi","Chờ tiếp nhận",`${nNhan} quá ${CF.nhanHours} giờ · → danh sách`,"b"), T("po","Chờ PO ERP",`${nPo} quá ${CF.poHours/24} ngày · → danh sách`,"b"), T("qlvh","Chờ QLVH ký, duyệt","đủ 2 mã PO · → danh sách","b"),
+      T("gui2","Chờ gửi xưởng","QLVH đã duyệt, chưa gửi · → danh sách","b"), T("chay","Đang sản xuất","đã gửi xưởng, chưa chốt giao nhận · → danh sách","b"),
+      T("sap","Sắp đến hạn giao",`≤ ${CF.sxDays} ngày · → danh sách`,"o"), T("tre","Trễ hạn","quá ngày xưởng hẹn giao · → danh sách","r"), T("hs","Đã giao · chưa xong hồ sơ","chứng từ, hoá đơn, bàn giao · → danh sách","o")]},
+    {area:"D", group:"Tình hình NVL", tiles:[TB("cho-nhan","NVL · Chờ tiếp nhận","đã bàn giao","b"), TB("cho-po","NVL · Chờ PO","đã tiếp nhận","b"), TB("cho-qlvh","NVL · Chờ duyệt","có PO, chờ QLVH ký, duyệt","b"), TB("cho-ncc","NVL · Chờ đặt NCC","QLVH đã duyệt, chưa gửi đặt NCC","b"),
+      {v:bs("dang-giao"),l:"NVL · Đã đặt · đang về",d:`${bs("cho-kn")} chờ kiểm nhận · → danh sách`,tone:"b",go:"nvl.html?tab=dang-mua&st=dang-giao",k:"nvl-ve"},
+      {v:MB.filter(wMp).length,l:"NVL · Về một phần",d:"đã nhận đạt một phần, còn hàng phải về",tone:"o",go:"nvl.html?tab=dang-mua&w=mp",k:"nvl-mp"},
+      {v:MB.filter(B=>B.shortClose&&B.status!=="huy").length,l:"NVL · Giao thiếu đã chốt",d:"đã chấp nhận giao thiếu",tone:"o",go:"nvl.html?tab=dang-mua&w=gt"},
+      {v:nAff,l:"Kế hoạch bị ảnh hưởng do NVL",d:"KHTL gia công đang thiếu / chờ NVL · → Kế hoạch tương lai",tone:"r",go:"ke-hoach.html?v=khtl&kf=nvl",k:"nvl-aff"}]}];
+}
+/* Đơn mới bàn giao (dùng chung ô "Việc mới · chờ tiếp nhận" và khung Bàn giao & tiếp nhận → số trên ô = số dòng) */
+function moiItems(S){
+  const me=Khung.me&&Khung.me.id, ex=isExecUser(), adm=Khung.isAdmin();
+  const O=Don.all(S,true).filter(x=>{ const p=Don.phase(x.o); return ex?(p==="cho-nhan"&&Don.isMyExec(x.o)):(Don.BGP.includes(p)&&(adm||Khung.canEdit(x.m.key))); });
+  let NN={}; try { NN=JSON.parse(localStorage.getItem("nvl-v3"))||{}; } catch(e) {}
+  const BL=(NN.buyLists||[]).filter(B=>B.status==="nhap"&&!B.doneAt).filter(B=>{ const s=Don.buyBg(B); return ex?(s==="cho-nhan"&&B.giao.user===me):!!BG_T[s]&&(adm||(!B.free&&(B.models||[]).length&&(B.models||[]).every(k=>Khung.ownerOf(k)===me))); });
+  return {O,BL};
+}
+/* B5 (UI-02): việc của tôi đang chờ người khác (QLVH · xưởng · NCC · Kho · quản lý). Chỉ xem, không có nút */
+function renderWait(S,list){
+  const el=$("#waitOther"); if(!el) return; if(!isExecUser()){ el.hidden=true; el.innerHTML=""; return; }
+  const me=Khung.me.id, R=[];
+  execOrders(list).filter(x=>x.o.closed&&!x.o.cancelled&&!x.o.doneAt&&!Don.isPlan(x.o)).forEach(x=>{ const ph=Don.phase(x.o), op=Don.openIssues(x.o).length;
+    const w=op?"Quản lý (vướng mắc)":ph==="cho-qlvh"?"QLVH ký, duyệt":(ph==="dang-sx"||ph==="giao-mot-phan")&&!Don.waitSend(x.o)?"Xưởng sản xuất / giao":null;
+    if(w) R.push({h:"don-hang.html?id="+encodeURIComponent(x.o.id), a:Don.label(x.o,x.m), s:x.m.name+" · "+Don.xOf(x.o).name, st:Don.phaseText(x.o), pill:Don.PHASE_PILL[ph], w}); });
+  let NN={}; try { NN=JSON.parse(localStorage.getItem("nvl-v3"))||{}; } catch(e) {}
+  (NN.buyLists||[]).filter(B=>B.giao&&B.giao.user===me&&B.status!=="huy"&&!B.doneAt).forEach(B=>{ const s=Don.buyStage(B), op=Khung.vuongOpen(B.vuong).length;
+    const w=op?"Quản lý (vướng mắc)":s==="cho-qlvh"?"QLVH ký, duyệt":s==="dang-giao"?"NCC giao hàng":s==="cho-kn"?"Kho kiểm nhận":null;
+    if(w) R.push({h:"nvl.html?tab=dang-mua#ds-"+encodeURIComponent(B.id), a:B.no||"", s:(B.title||"")+(B.ncc?" · "+B.ncc:""), st:Don.BUY_STAGE[s]||s, pill:"p-info", w}); });
+  el.hidden=false;
+  el.innerHTML=`<div class="ph"><h2>Đang chờ người khác</h2><span class="muted small">${R.length?R.length+" hồ sơ · ":""}QLVH, xưởng, NCC, Kho hoặc quản lý · chỉ theo dõi</span></div>`
+    +(R.length?`<div class="scroll"><table class="t" data-wait><thead><tr><th>Hồ sơ</th><th>Bước</th><th>Đang chờ</th></tr></thead><tbody>${R.map(r=>`<tr><td><a href="${r.h}"><b>${esc(r.a)}</b></a><div class="small muted">${esc(r.s)}</div></td><td><span class="pill ${r.pill}">${esc(r.st)}</span></td><td>${esc(r.w)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Không có hồ sơ nào đang chờ người khác.</div>`);
 }
 /* Số SKU cần đặt (mã·màu) theo đúng cách tính của Kế hoạch › SKU cần đặt: chỉ các mã đang xem, không gồm mã chưa có dữ liệu */
 let skuMemo={sig:"",v:{n:0,danger:0}};
@@ -215,13 +273,13 @@ function renderArrive(S){
   const A=Don.arrivals(S,NN,isExecUser()), G=[["qua","Quá hạn, chưa giao đủ","r"],["hom-nay","Hôm nay","o"],["mai","Ngày mai","b"],["tuan","7 ngày tới","g"]];
   const cell=(g,k)=>{ const L=A.filter(a=>a.g===g&&a.kind===k); if(!L.length) return `<span class="muted">—</span>`;
     return L.slice(0,g==="tuan"?4:6).map(a=>`<a href="${a.href}" class="arr" data-arr="${esc(a.kind+"|"+(a.oid||a.ds))}">${g==="tuan"||g==="qua"?`<b>${Don.dm(a.date)}</b> · `:""}${esc(a.text)} · ${a.kind==="tp"?`${fmt(a.got)}/${fmt(a.qty)} ${esc(a.unit)}`:`còn ${NV.fmt(a.left)} ${esc(a.unit)}`}</a>`).join("")+(L.length>(g==="tuan"?4:6)?`<span class="muted small">+${L.length-(g==="tuan"?4:6)} nữa</span>`:""); };
-  el.innerHTML=`<div class="ph"><h2>Lịch hàng về</h2><span class="muted small">${isExecUser()?"đơn và đơn mua giao cho tôi · ":""}thành phẩm theo ngày hẹn hiện hành · NVL theo ngày về của dòng / đơn mua</span></div>
+  el.innerHTML=`<div class="ph"><h2>${isExecUser()?"":"E · "}Lịch hàng về</h2><span class="muted small">${isExecUser()?"đơn và đơn mua giao cho tôi · ":""}thành phẩm theo ngày hẹn hiện hành · NVL theo ngày về của dòng / đơn mua</span></div>
     <div class="scroll"><table class="t" data-arrive><thead><tr><th style="width:150px"></th><th>Thành phẩm</th><th>NVL</th></tr></thead><tbody>${G.map(([g,t,tone])=>`<tr data-ag="${g}"><td><span class="ux-b ${tone}">${t}</span> <span class="muted small">${A.filter(a=>a.g===g).length}</span></td><td class="arrc">${cell(g,"tp")}</td><td class="arrc">${cell(g,"nvl")}</td></tr>`).join("")}</tbody></table></div>`;
 }
 function renderBuySoon(){
   const el=$("#buySoon"); if(!el) return; let NN={}; try { NN=JSON.parse(localStorage.getItem("nvl-v3"))||{}; } catch(e){}
   const me=Khung.me&&Khung.me.id, L=(NN.buyLists||[]).filter(B=>B.status!=="huy"&&!B.doneAt&&(!isExecUser()||(B.giao&&B.giao.user===me))).filter(B=>Don.buyAlerts(B).some(a=>a.k==="ncc-sap"));
-  el.hidden=!L.length||isExecUser(); if(el.hidden){ el.innerHTML=""; return; }
+  el.hidden=!L.length; if(el.hidden){ el.innerHTML=""; return; }   /* B5: nhân viên cũng thấy (chỉ đơn mua của mình), mở từ ô "NVL sắp đến ngày về" */
   el.innerHTML=`<div class="ph"><h2>NVL sắp đến ngày về</h2><span class="muted small">${L.length} đơn mua · ≤ ${Don.CFG54.nvlDays} ngày, còn hàng chưa nhận đạt</span></div><div class="scroll"><table class="t"><thead><tr><th>Đơn mua</th><th>Cảnh báo</th><th>NCC</th><th>Người thực thi</th><th></th></tr></thead><tbody>${L.map(B=>`<tr data-buysoon="${esc(B.id)}"><td><b>${esc(B.no||"")}</b> · ${esc(B.title||"")}</td><td><span class="chips5">${Don.buyAlerts(B).map(a=>`<span class="ic ${a.tone}">${esc(a.t)}</span>`).join("")}</span></td><td>${esc(B.ncc||"—")}</td><td>${B.giao?esc(Khung.userName(B.giao.user)):"—"}</td><td><a class="btn" href="dat-mua.html#ds-${encodeURIComponent(B.id)}">Mở đơn mua</a></td></tr>`).join("")}</tbody></table></div>`;
 }
 function kpiHtml(T){ return T.map(x=>{ const inner=`<span class="v num">${x.v}</span><span class="l">${esc(x.l)}</span><span class="d">${esc(x.d)}</span>`;
@@ -238,10 +296,8 @@ function renderVuong(S){
    Đăng Nam / Admin: theo dõi Chưa bàn giao · Chờ tiếp nhận · Bị trả lại (bàn giao làm ở Kế hoạch / Đơn mua NVL) */
 const BG_T={"chua-bg":"Đã chốt — Chưa bàn giao","cho-nhan":"Đã bàn giao — Chờ tiếp nhận","tra-lai":"Đã trả lại — Chờ xử lý"}, BG_C={"chua-bg":"p-warn","cho-nhan":"p-info","tra-lai":"p-warn"};
 function renderMoi(S){
-  const el=$("#moiBox"); if(!el) return; const me=Khung.me&&Khung.me.id, ex=isExecUser(), adm=Khung.isAdmin();
-  const O=Don.all(S,true).filter(x=>{ const p=Don.phase(x.o); return ex?(p==="cho-nhan"&&Don.isMyExec(x.o)):(Don.BGP.includes(p)&&(adm||Khung.canEdit(x.m.key))); });
-  let NN={}; try { NN=JSON.parse(localStorage.getItem("nvl-v3"))||{}; } catch(e) {}
-  const BL=(NN.buyLists||[]).filter(B=>B.status==="nhap"&&!B.doneAt).filter(B=>{ const s=Don.buyBg(B); return ex?(s==="cho-nhan"&&B.giao.user===me):!!BG_T[s]&&(adm||(!B.free&&(B.models||[]).length&&(B.models||[]).every(k=>Khung.ownerOf(k)===me))); });
+  const el=$("#moiBox"); if(!el) return; const ex=isExecUser(), adm=Khung.isAdmin();
+  const {O,BL}=moiItems(S);   /* B5: cùng nguồn với ô "Việc mới · chờ tiếp nhận" */
   if(!O.length&&!BL.length){ el.hidden=true; el.innerHTML=""; return; } el.hidden=false;
   const btn=(kind,id)=>ex||adm?`<button class="btn primary" data-mn="${kind}|${esc(id)}">✓ Tiếp nhận</button><button class="btn" data-mt="${kind}|${esc(id)}">Trả lại…</button>`:"";
   const rowsO=O.map(x=>{ const o=x.o, p=Don.phase(o), e=o.exec||{}, due=o.dueDate||Don.addDays(o.date||Don.today(),22);
