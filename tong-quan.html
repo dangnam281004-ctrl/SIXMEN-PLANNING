@@ -357,7 +357,7 @@ function renderExec(S,list,t){
     <td class="due54"><span style="${dueCls}">${due!=null?esc(Don.dueTxt(due)):"—"}</span></td>
     <td class="nowrap"><a class="btn${act.main&&can?" primary":""}" href="${can?act.href:"don-hang.html?id="+encodeURIComponent(o.id)}">${esc(can?act.label:"Xem")}</a></td></tr>`; };
   $("#exList").innerHTML=L.length?`<table class="t"><thead><tr><th>Đơn</th><th>Trạng thái chính</th><th>Vấn đề / cảnh báo</th><th>Nguyên nhân</th><th>Người chịu trách nhiệm</th><th>Hạn</th><th>Hành động</th></tr></thead><tbody>${L.map(row).join("")}</tbody></table>`
-    :`<div class="empty">${ex?"Chưa có đơn nào được giao cho anh/chị.":"Không có đơn nào đang thực hiện theo bộ lọc này."}</div>`;
+    :`<div class="empty" data-uxst="empty">${ex?"Chưa có đơn nào được giao cho anh/chị.":"Không có đơn nào đang thực hiện theo bộ lọc này."}${EXF?` <button type="button" class="ux-clear" data-tqclear>Bỏ lọc</button>`:""}</div>`;
 }
 /* Nhắc báo cáo cuối ngày sau 17:30 (người thực thi: của mình; Admin: của người thực thi mặc định) */
 let rptCache=null, rptAt=0;

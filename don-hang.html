@@ -80,6 +80,8 @@ const $=s=>document.querySelector(s), esc=Khung.esc, fmt=Don.fmt, dm=Don.dm, SZ=
 const CNM=c=>{ const f=find(); return Khung.colorName(c,f&&f.m&&f.m.key)||Don.COLOR_NAME[c]||""; };   // 13/11: tên màu riêng của mã (Jeans XDA = Xanh Đậm)
 const OID=new URLSearchParams(location.search).get("id");
 let tab=(location.hash||"#k1").slice(1), recvOpen=false, draft=null, SRV=[], chotOpen=false, chotSnap=null, chotTxt={reason:"", note:""};
+let LOGST="loading";
+const logState=()=>LOGST==="loading"?Khung.skel(3):LOGST==="err"?Khung.loadErr("Chưa tải được Nhật ký server của đơn này (tên người sửa từng trường). Các mốc lưu trong đơn vẫn hiện bên dưới."):"";
 if(tab==="nhan-hang") tab="san-xuat";   // link cũ
 const dmy=s=>s?s.split("-").reverse().join("/"):"—";
 function find(){ const S=Don.readS(); SoLuong.mark(S); for(const k of Object.keys(S.models||{})){ const p=S.models[k]; for(const o of [...(p.orders||[]),...(p.gapOrders||[])]) if(o.id===OID) return {S,o,p,m:Don.modelOf(k)}; } return null; }
@@ -384,7 +386,7 @@ function tabBody({S,o,m}){
     return `<div class="rl"><b>${done}/${L.length} việc</b>${guiReady({o,m})?` · <button class="btn" data-guigo>Chuẩn bị &amp; gửi xưởng</button>`:""}${o.sentAt?` · đã gửi xưởng ${dmy(o.sentAt)}`:o.flow>=2?" · chưa gửi xưởng":""}</div>`+L.map(([k,t])=>`<div class="rl">${ck[k]?"✅":"⬜"} ${t}</div>`).join("");
   }
   if(tab==="timeline") return timelineTab(o);
-  return history(o);
+  return logState()+history(o);
 }
 /* V5.4 Đợt 1: Timeline = mốc nghiệp vụ theo thời gian tăng dần (Don.timeline: các khối lịch sử đã lưu + Nhật ký server). Chỉ xem.
    Cảnh báo KHÔNG nằm trong timeline: xem khung "Cảnh báo của đơn" (UX4) */
@@ -820,8 +822,19 @@ $("#menuBtn").addEventListener("click",e=>{ e.stopPropagation(); document.body.c
 render();
 /* link "Gửi xưởng" từ Tổng quan / Quản lý đơn (…#gui-xuong): mở luôn khung Chuẩn bị & gửi xưởng nếu đơn đang ở bước này */
 if(tab==="gui-xuong") setTimeout(()=>{ if(guiReady(find())) guiOpen(); },400);
-const loadLog=()=>Don.fetchLog({oid:OID, limit:500}).then(r=>{ SRV=r; if(!typing()) render(); });
+/* B6 TT-02 / TT-03: Nhật ký server (tên người sửa từng trường) tải sau → đang tải hiện khung chờ; lỗi tải hiện Thử lại
+   (trước đây lỗi tải im lặng, trông như "chưa có lịch sử"). Các mốc lưu trong đơn vẫn hiện bình thường. */
+const loadLog=()=>fetch("/api/log?oid="+encodeURIComponent(OID)+"&limit=500",{cache:"no-store"}).then(r=>{ if(!r.ok) throw new Error("log "+r.status); return r.json(); })
+  .then(r=>{ SRV=Array.isArray(r)?r:[]; LOGST="ok"; },()=>{ LOGST="err"; }).then(()=>{ if(!typing()) render(); });
 loadLog(); Don.onChange(()=>setTimeout(loadLog,1500));   // sau mỗi lần sửa, đọc lại nhật ký server
+document.addEventListener("click",e=>{ if(e.target.closest("#main [data-uxretry]")){ LOGST="loading"; render(); loadLog(); } });
+/* B6 TT-05: người khác vừa sửa ĐÚNG đơn đang xem (máy / tài khoản khác) → dải báo + nút Tải lại ở đầu màn. Chỉ báo, không tự thay số */
+let CHG="";
+const render0=render; render=function(){ render0(); if(CHG) $("#main").insertAdjacentHTML("afterbegin",CHG); };
+if(window.DongBo&&DongBo.watch){
+  const pick=v=>{ const M=(v&&v.models)||{}; for(const k of Object.keys(M)){ const p=M[k]||{}; for(const o of [...(p.orders||[]),...(p.gapOrders||[])]) if(o&&o.id===OID) return JSON.stringify(o); } return null; };
+  DongBo.watch(Don.KEY,(a,b)=>pick(a)!==pick(b),i=>{ CHG=Khung.changedBar(i.by,i.at); const el=$("#main"); if(el&&!el.querySelector("[data-uxst=changed]")) el.insertAdjacentHTML("afterbegin",CHG); });
+}
 </script>
 </body>
 </html>

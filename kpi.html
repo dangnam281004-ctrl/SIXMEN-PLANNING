@@ -269,10 +269,16 @@ function renderNv(S){
 }
 function drillMix(title,O,B,S){ drillOrders(title,O,S); const a=DRILL.html; drillBuys(title,B); const b=DRILL.html;
   DRILL={title, html:(O.length?`<div class="sub" style="padding:8px 14px 0"><b>Đơn sản xuất (${O.length})</b></div>${a}`:"")+(B.length?`<div class="sub" style="padding:8px 14px 0"><b>Đơn mua NVL (${B.length})</b></div>${b}`:"")||`<div class="empty">Không có hồ sơ nào.</div>`}; renderDrill(); }
+/* B6 TT-04 (QĐ-D): nhân viên vẫn vào Báo cáo (số liệu việc của mình). Chỉ mục của quản lý (Nhu cầu & Kế hoạch) khi mở thẳng
+   bằng link kpi.html?sec=kh → màn "Không có quyền" thay vì lặng lẽ sang Tổng hợp. Bấm mục khác là xem bình thường */
+let DENYK=null;
 function render(){
   const S=Don.readS(); SoLuong.mark(S);
+  if(DENYK===null) DENYK=new URLSearchParams(location.search).get("sec")==="kh"&&staff()&&!qlsx();
   const SEC=[["tonghop","Tổng hợp"],...(staff()&&!qlsx()?[]:[["kh","Nhu cầu & Kế hoạch"]]),["sx","Sản xuất"],["nvl","NVL"],["xuong","Hiệu suất xưởng"],["nv","Hiệu suất nhân viên"]]; if(!SEC.some(s=>s[0]===ST.sec)) ST.sec="tonghop";
-  $("#secs").innerHTML=`<a class="tab" href="bao-cao.html" data-cuoingay>Báo cáo cuối ngày</a>`+SEC.map(([k,l])=>`<button class="tab" data-sec="${k}" aria-pressed="${ST.sec===k}">${l}</button>`).join("");
+  $("#secs").innerHTML=`<a class="tab" href="bao-cao.html" data-cuoingay>Báo cáo cuối ngày</a>`+SEC.map(([k,l])=>`<button class="tab" data-sec="${k}" aria-pressed="${ST.sec===k&&!DENYK}">${l}</button>`).join("");
+  $("#flt").parentElement.hidden=!!DENYK;
+  if(DENYK){ $("#cnt").textContent=""; $("#secBody").innerHTML=Khung.noAccess("Nhu cầu & Kế hoạch là số liệu của quản lý sản xuất. Anh/chị xem số liệu việc của mình ở các mục Tổng hợp, Sản xuất, NVL, Hiệu suất."); DRILL=null; renderDrill(); return; }
   const B0=Don.all(S).filter(x=>x.o.closed&&!x.o.cancelled&&!Don.isPlan(x.o)&&(!staff()||Don.isMyExec(x.o)));
   let NN0={}; try { NN0=JSON.parse(localStorage.getItem("nvl-v3"))||{}; } catch(e){} const NCC=[...new Set((NN0.buyLists||[]).filter(B=>B.status!=="huy").map(B=>B.ncc||"—"))].sort();
   const XU=[...new Set(B0.map(x=>Don.xOf(x.o).name))].sort(), EX=[...new Map(B0.map(x=>[Don.execOf(x.o)||"-",Don.execOf(x.o)?Khung.userName(Don.execOf(x.o)):"Chưa bàn giao"])).entries()];
@@ -290,7 +296,7 @@ function render(){
   renderDrill();
 }
 document.addEventListener("click",e=>{
-  const s=e.target.closest("[data-sec]"); if(s){ ST.sec=s.dataset.sec; DRILL=null; save(); render(); return; }
+  const s=e.target.closest("[data-sec]"); if(s){ DENYK=false; ST.sec=s.dataset.sec; DRILL=null; save(); render(); return; }
   const p=e.target.closest("[data-preset]"); if(p){ const f=$("#flt"), t=Don.today(); if(p.dataset.preset==="m"){ ST.from=f.dataset.m0; ST.to=t; } else if(p.dataset.preset==="pm"){ [ST.from,ST.to]=f.dataset.pm.split("|"); } else { ST.from=""; ST.to=""; } DRILL=null; save(); render(); return; }
   if(e.target.closest("[data-dclose]")){ DRILL=null; renderDrill(); return; }
   const g=e.target.closest("[data-go]"); if(g&&!e.target.closest("a")){ const [sec,k]=g.dataset.go.split("|"); ST.sec=sec; DRILL=null; save(); render(); if(k){ const t=document.querySelector(`#secBody [data-dk="${k}"]`); if(t) t.click(); } return; }

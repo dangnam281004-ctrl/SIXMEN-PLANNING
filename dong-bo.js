@@ -9,7 +9,7 @@
   var KEYS = ["checkhero-v3", "kehoach-sx-v3", "nvl-v3", "xuong-v3", "danhmuc-v1"];
   var NAME = {"checkhero-v3":"Phân tích nhu cầu", "kehoach-sx-v3":"Kế hoạch sản xuất", "nvl-v3":"Tồn kho NVL", "xuong-v3":"Thông tin xưởng", "danhmuc-v1":"Danh mục mã"};
   var LOGIN = "dang-nhap.html?next=" + encodeURIComponent(location.pathname.split("/").pop() + location.search);
-  var noAuth = false, denied = {}, rejected = {};
+  var noAuth = false, denied = {}, rejected = {}, loadFail = false;   // B6 TT-03: mở trang không lấy được bản mới từ server
   var REV = function(k){ return "_rev_" + k; }, DIRTY = function(k){ return "_dirty_" + k; }, CONF = function(k){ return "_conflict_" + k; };
   var rawSet = Storage.prototype.setItem, rawRemove = Storage.prototype.removeItem;
   var timers = {}, offline = {}, page = location.pathname.split("/").pop() || "check-hero.html";
@@ -119,7 +119,7 @@
     var conf = KEYS.filter(function(k){ return ls(CONF(k)); });
     var off = KEYS.filter(function(k){ return offline[k] && ls(DIRTY(k)); });
     var den = KEYS.filter(function(k){ return denied[k] && ls(DIRTY(k)); }), rej = KEYS.filter(function(k){ return rejected[k] && ls(DIRTY(k)); });
-    if (!conf.length && !off.length && !noAuth && !den.length && !rej.length){ if (el) el.remove(); return; }
+    if (!conf.length && !off.length && !noAuth && !den.length && !rej.length && !loadFail){ if (el) el.remove(); return; }
     if (!el){ el = document.createElement("div"); el.id = "dbBanner"; document.body.appendChild(el); }
     el.style.cssText = "position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;max-width:min(920px,calc(100% - 32px));background:#fff3df;color:#5b3a00;border:1px solid #e0b25c;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.18);padding:12px 16px;font:13px/1.5 Inter,'Segoe UI',sans-serif;display:grid;gap:8px";
     var h = "";
@@ -132,12 +132,16 @@
     if (noAuth) h += '<div><b>⚠ Phiên đăng nhập đã hết.</b> Thay đổi của anh vẫn giữ trong trình duyệt. <a href="' + LOGIN + '">Đăng nhập lại</a> rồi quay lại trang này, dữ liệu sẽ tự gửi.</div>';
     den.forEach(function(k){ h += '<div><b>⚠ ' + NAME[k] + ': tài khoản này không có quyền sửa.</b> Thay đổi chưa được lưu. <button data-db="deny" data-k="' + k + '" style="border:1px solid #c9a24f;background:#fff;border-radius:7px;padding:3px 10px;font:inherit;font-weight:600;cursor:pointer">Lấy lại bản trong thư mục</button></div>'; });
     rej.forEach(function(k){ h += '<div><b>⚠ ' + NAME[k] + ': thay đổi chưa được lưu.</b> ' + String(rejected[k]).replace(/</g, "&lt;") + ' <button data-db="deny" data-k="' + k + '" style="border:1px solid #c9a24f;background:#fff;border-radius:7px;padding:3px 10px;font:inherit;font-weight:600;cursor:pointer">Lấy lại bản trong thư mục</button></div>'; });
-    if (off.length) h += '<div><b>⚠ Chưa lưu được ra thư mục</b> (' + off.map(function(k){ return NAME[k]; }).join(", ") + ') vì mất kết nối với chương trình lưu (server). Dữ liệu vẫn giữ trong trình duyệt và sẽ tự gửi lại khi kết nối lại. Nếu kéo dài, mở lại bằng <b>Mo-Planning.bat</b>.</div>';
+    var BTN = 'style="border:1px solid #c9a24f;background:#fff;border-radius:7px;padding:3px 10px;font:inherit;font-weight:600;cursor:pointer"';
+    if (off.length) h += '<div><b>⚠ Chưa lưu được ra thư mục</b> (' + off.map(function(k){ return NAME[k]; }).join(", ") + ') vì mất kết nối với chương trình lưu (server). Dữ liệu vẫn giữ trong trình duyệt và sẽ tự gửi lại khi kết nối lại. Nếu kéo dài, mở lại bằng <b>Mo-Planning.bat</b>. <button data-db="retry" ' + BTN + '>Thử lại</button></div>';
+    if (loadFail && !off.length) h += '<div data-dbload><b>⚠ Không tải được dữ liệu mới nhất từ server.</b> Trang đang hiện bản đã lưu trong trình duyệt (có thể cũ hơn). Kiểm tra kết nối rồi bấm Thử lại. <button data-db="reload" ' + BTN + '>Thử lại</button></div>';
     el.innerHTML = h;
   }
   document.addEventListener("click", function(e){
     var b = e.target.closest && e.target.closest("[data-db]"); if (!b) return;
     var k = b.getAttribute("data-k");
+    if (b.getAttribute("data-db") === "reload"){ location.reload(); return; }
+    if (b.getAttribute("data-db") === "retry"){ b.disabled = true; b.textContent = "Đang gửi lại…"; KEYS.forEach(function(x){ if (ls(DIRTY(x)) && !ls(CONF(x))) push(x); }); return; }
     if (b.getAttribute("data-db") === "deny"){
       fetch("/api/data/" + k, {cache:"no-store"}).then(function(r){ return r.json(); }).then(function(srv){ delete denied[k]; delete rejected[k]; adopt(k, srv); location.reload(); });
       return;
@@ -169,6 +173,23 @@
     var old = ls(key), nv = JSON.stringify(value); adopt(key, {value:value, rev:rev});
     try { window.dispatchEvent(new StorageEvent("storage", {key:key, newValue:nv, oldValue:old})); } catch(e){}
     return true;
+  },
+  /* B6 TT-05: màn chi tiết hỏi server định kỳ (tab đang mở mới hỏi). Server có bản mới hơn bản trang đang dùng và
+     changed(bảnTrang, bảnServer) = true (VD đúng đơn đang xem đổi) → báo cb({by, at}). CHỈ báo: không tự nhận bản mới,
+     không đụng thay đổi chưa gửi; người dùng bấm "Tải lại" mới lấy bản mới (cơ chế mở trang như cũ). */
+  watch:function(key, changed, cb, ms){
+    var seen = ls(REV(key)) || "0";
+    return setInterval(function(){
+      if (document.hidden || ls(DIRTY(key)) || ls(CONF(key))) return;   // đang có thay đổi chưa gửi / xung đột: dải cảnh báo cũ lo
+      fetch("/api/data/" + key, {cache:"no-store"}).then(function(r){ return r.ok ? r.json() : null; }).then(function(srv){
+        if (!srv || String(srv.rev) === seen) return;
+        seen = String(srv.rev);
+        if (String(srv.rev) === (ls(REV(key)) || "0")) return;   // trang đã có bản này (vừa tự lưu / vừa nhận)
+        var me = window.TOI && window.TOI.me && window.TOI.me.id; if (me && srv.by === me) return;   // chính mình sửa ở tab / máy khác
+        var cur = null; try { cur = JSON.parse(ls(key)); } catch(e){}
+        if (changed(cur, srv.value)) cb({by:srv.by || "", at:srv.savedAt || 0, rev:srv.rev});
+      }).catch(function(){});
+    }, ms || 30000);
   },
   fresh:function(key){
     try {
@@ -205,9 +226,13 @@
         } else adopt(key, srv);
       } else if (x.status === 404 && local !== null){
         push(key);
+      } else if (x.status >= 500 || x.status === 0){
+        loadFail = true;
       }
     } catch(e){
+      loadFail = true;
       KEYS.forEach(function(k){ if (ls(DIRTY(k))) offline[k] = true; });   // không nối được server: chạy bằng dữ liệu trình duyệt, báo chưa lưu
     }
   });
+  if (loadFail) document.addEventListener("DOMContentLoaded", banner);
 })();

@@ -336,7 +336,16 @@
       w.addEventListener("click", function(e){ var b = e.target.closest("[data-pa]"); if (e.target !== w && !b) return; var v = b && b.getAttribute("data-pa") === "ok" ? w.querySelector("[data-pu]").value : null; w.remove(); res(v || null); });
     });
   }
+  /* B6 · trạng thái giao diện dùng chung (spec 13.4): TT-02 đang tải · TT-03 lỗi tải · TT-04 không có quyền.
+     Chỉ là cách hiện; quyền vẫn do server kiểm như cũ. Trang tự bắt nút [data-uxretry] để tải lại phần của mình. */
+  function skel(n){ var h = ""; for (var i = 0; i < (n || 4); i++) h += "<i></i>"; return '<div class="ux-skel" data-uxst="loading" aria-busy="true" aria-label="Đang tải">' + h + '</div>'; }
+  function stateBox(o){ o = o || {}; return '<div class="ux-state' + (o.kind === "err" ? " err" : "") + '" data-uxst="' + esc(o.kind || "info") + '" role="' + (o.kind === "err" ? "alert" : "status") + '"><b>' + esc(o.title || "") + '</b>' + (o.text ? '<span>' + esc(o.text) + '</span>' : "") + (o.acts ? '<div class="acts">' + o.acts + '</div>' : "") + '</div>'; }
+  function noAccess(text){ return stateBox({kind:"deny", title:"Bạn không có quyền xem mục này", text:text || "Mục này thuộc phạm vi của quản lý sản xuất. Liên hệ quản lý nếu cần quyền.", acts:'<a class="btn" href="tong-quan.html">Về Tổng quan</a>'}); }
+  function loadErr(text){ return stateBox({kind:"err", title:"Không tải được dữ liệu", text:text || "Mất kết nối với server hoặc server đang lỗi. Kiểm tra kết nối rồi bấm Thử lại.", acts:'<button type="button" class="btn" data-uxretry>Thử lại</button>'}); }
+  /* TT-05: dải "người khác vừa sửa" + nút Tải lại (đặt đầu màn chi tiết) */
+  function changedBar(by, at){ var t = at ? new Date(at).toLocaleTimeString("vi-VN", {hour:"2-digit", minute:"2-digit"}) : ""; return '<div class="ux-chg" data-uxst="changed" role="status"><span><b>Dữ liệu đã bị thay đổi bởi người dùng khác.</b> ' + esc(by ? userName(by) : "Người khác") + ' vừa cập nhật hồ sơ này' + (t ? ' lúc ' + t : '') + '. Tải lại để xem bản mới trước khi thao tác tiếp.</span><button type="button" class="btn" data-uxreload onclick="location.reload()">Tải lại</button></div>'; }
   window.Khung = {
+    skel:skel, stateBox:stateBox, noAccess:noAccess, loadErr:loadErr, changedBar:changedBar,
     pickUser:pickUser,
     isQuan:isQuan, isSomi:isSomi, ownColors:ownColors, sizesOf:sizesOf, colorsOfModel:colorsOfModel, unitOf:unitOf, live:live, POLO_SZ:POLO_SZ, POLO_CL:POLO_CL, COLORS_ALL:COLORS_ALL, COLOR_EXTRA:COLOR_EXTRA,
     NGANH:NGANH, NHOM:NHOM, nganhOf:nganhOf, nhomOf:nhomOf, ready:ready, orderMode:orderMode, aliasOf:aliasOf, colorNames:colorNames, colorName:colorName, nameMap:nameMap,

@@ -22,6 +22,10 @@ let TAB = (()=>{ const q=new URLSearchParams(location.search), t=TAB_ALIAS[q.get
 const modeOf54 = t => t==="can-mua"||t==="dang-mua" ? "mua" : "kho";
 let PAGE = modeOf54(TAB);
 document.body.dataset.page = PAGE; document.body.dataset.tab = TAB;
+/* B6 TT-04: nhân viên mở thẳng tab Đặt mua NVL (link cũ / gõ URL) → màn "Không có quyền" thay vì lặng lẽ sang tab khác.
+   Chỉ là cách hiện; tab vẫn ẩn như cũ, quyền vẫn do server kiểm */
+let DENY54 = (()=>{ const q=new URLSearchParams(location.search).get("tab"); return STAFF54 && (TAB_ALIAS[q]||q)==="can-mua"; })();
+if (DENY54) document.body.dataset.tab = "deny";
 const SIZES = ["M","L","XL","2X","3X"];
 const SZ_LABEL = ["M","L","XL","2XL","3XL"];
 const COLORS = ["TRG","XDE","DEN","GLA","DNI","NAU","VOD","DOD","CAC","REU","BEE"];
@@ -277,6 +281,9 @@ const tiles = T => T.map(t=>`<div class="tile${t.v?"":" zero"}" style="--c:${t.v
 function render(){
   loadS();
   renderTabs54();
+  { let d=document.getElementById("deny54");
+    if(DENY54){ if(!d){ d=document.createElement("div"); d.id="deny54"; $("#ntabs").after(d); } d.innerHTML=Khung.noAccess("Đặt mua NVL do quản lý sản xuất lập. Đơn mua được giao cho anh/chị xem ở tab Theo dõi đơn NVL."); return; }
+    if(d) d.remove(); }
   if(PAGE==="mua"){ renderBuy(); renderPlanBar(); if(TAB==="can-mua"){ renderOrders(waiting()); renderDrafts54(); } return; }
   renderReq();
   FBAL=NV.factoryBal(S,N);
@@ -571,10 +578,11 @@ function tabCounts54(){
 }
 function renderTabs54(){
   const el=$("#ntabs"); if(!el) return; const C=tabCounts54();
-  el.innerHTML=tabsFor54().map(([k,t])=>`<a class="ntab" role="tab" href="nvl.html?tab=${k}" data-ntab="${k}" aria-selected="${TAB===k}">${t}${C[k]?` <span class="n${k!=="ton"?" r":""}">${C[k]}</span>`:""}</a>`).join("");
+  el.innerHTML=tabsFor54().map(([k,t])=>`<a class="ntab" role="tab" href="nvl.html?tab=${k}" data-ntab="${k}" aria-selected="${TAB===k&&!DENY54}">${t}${C[k]?` <span class="n${k!=="ton"?" r":""}">${C[k]}</span>`:""}</a>`).join("");
 }
 function setTab54(t){
   t=TAB_ALIAS[t]||t;
+  if(DENY54&&tabsFor54().some(x=>x[0]===t)){ DENY54=false; document.body.dataset.tab=TAB; if(t===TAB){ try { history.replaceState(null,"",location.pathname+"?tab="+t); } catch(e){} render(); return; } }
   if(t===TAB||!tabsFor54().some(x=>x[0]===t)) return;
   TAB=t; PAGE=modeOf54(t); document.body.dataset.page=PAGE; document.body.dataset.tab=TAB;
   try { const u=new URL(location.href); u.searchParams.set("tab",t); ["w","st"].forEach(p=>{ if(t!=="dang-mua") u.searchParams.delete(p); }); history.replaceState(null,"",u.pathname+u.search); } catch(e){}

@@ -134,8 +134,14 @@ const numsHtml=a=>`<div class="rp-grid">${M.map(x=>{ const L=a[x.k]||[]; return 
 const TX=[{k:"vuong", t:"Đơn trễ, vướng mắc và nguyên nhân"}, {k:"hoTro", t:"Công việc cần Đăng Nam hỗ trợ"}, {k:"mai", t:"Kế hoạch xử lý ngày tiếp theo"}, {k:"ghiChu", t:"Ghi chú khác"}];
 let R={}, day=Don.today(), busy=false, msg="";
 const ME=()=>Khung.me&&Khung.me.id, canWrite=()=>Khung.me&&Khung.me.role!=="kho";
-async function load(){ try { const r=await fetch("/api/baocao"); R=(await r.json()).reports||{}; } catch(e){ R={}; } render(); }
+/* B6 TT-02 / TT-03: chưa tải xong → khung chờ; tải lỗi → báo lỗi + Thử lại. Trước đây lỗi tải bị nuốt (R={}) nên trang
+   hiện "Chưa gửi" dù đã gửi. Không hiện form khi chưa biết đã gửi hay chưa */
+let RST="loading";
+async function load(){ try { const r=await fetch("/api/baocao",{cache:"no-store"}); if(!r.ok) throw new Error("baocao "+r.status); R=(await r.json()).reports||{}; RST="ok"; } catch(e){ RST="err"; } render(); }
+document.addEventListener("click",e=>{ if(e.target.closest("#mine [data-uxretry]")){ RST="loading"; render(); load(); } });
 function render(){
+  if(RST!=="ok"){ $("#day").value=day; $("#state").innerHTML=""; $("#others").innerHTML="";
+    $("#mine").innerHTML=RST==="loading"?`<div class="panel">${Khung.skel(6)}</div>`:Khung.loadErr("Chưa tải được các báo cáo đã gửi, nên chưa biết ngày này đã gửi hay chưa. Bấm Thử lại trước khi lập báo cáo."); return; }
   $("#day").value=day;
   const mine=R[day+"|"+ME()], a=autoOf(ME(), day), hasExec=Don.all(Don.readS(),true).some(x=>x.o.exec&&x.o.exec.user===ME())||(()=>{ try { return ((JSON.parse(localStorage.getItem("nvl-v3"))||{}).buyLists||[]).some(B=>B.giao&&B.giao.user===ME()); } catch(e){ return false; } })();
   $("#who").textContent=`Người lập: ${Khung.me?Khung.me.name:""}`;
@@ -169,7 +175,7 @@ document.addEventListener("click",async e=>{
 });
 $("#menuBtn").addEventListener("click",e=>{ e.stopPropagation(); document.body.classList.toggle("nav-open"); });
 Don.onChange(render);
-load();
+render(); load();
 </script>
 </body>
 </html>
